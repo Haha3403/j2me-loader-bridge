@@ -79,6 +79,27 @@ public final class BridgeClient {
 
     private BridgeClient() {}
 
+    // ------------------------------------------------- in-app (internal) path
+    // The WebView console opened from this app is the default, beginner path:
+    // no relay, no internet port, no password typing. It is enabled by opening
+    // BridgeConsoleActivity (an explicit user action) and can be switched off
+    // in that screen's toolbar or from the page; the page-side JS interface
+    // additionally refuses to run unless the WebView is showing the owner's
+    // Perchance generator page (see BridgeConsoleActivity.isAllowedUrl).
+
+    static synchronized boolean isInternalEnabled() {
+        if (appCtx == null) return false;
+        return appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+                .getBoolean("internal_enabled", false);
+    }
+
+    static synchronized void setInternalEnabled(boolean v) {
+        if (appCtx == null) return;
+        appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+                .edit().putBoolean("internal_enabled", v).apply();
+        Log.i(TAG, "internal bridge " + (v ? "ENABLED" : "DISABLED"));
+    }
+
     public static synchronized void start(Context ctx) {
         if (started) return;
         started = true;
@@ -311,7 +332,9 @@ public final class BridgeClient {
 
     // --------------------------------------------------------------- commands
 
-    private static Object execute(JSONObject cmd) throws Exception {
+    // Package-private on purpose: BridgeConsoleActivity (in-app WebView path)
+    // reuses this exact dispatcher, so both transports share one core-lock.
+    static Object execute(JSONObject cmd) throws Exception {
         String type = cmd.optString("type", "");
         switch (type) {
             case "ping": return statusInfo();

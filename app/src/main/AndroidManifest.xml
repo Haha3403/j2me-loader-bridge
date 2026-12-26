@@ -153,6 +153,20 @@
             android:exported="false"
             android:theme="@style/FilePickerTheme" />
         <activity android:name=".config.ProfilesActivity" android:exported="false" />
+        <!-- BRIDGE PATCH: in-app Perchance console (internal bridge). Own launcher icon so
+             beginners open it in one tap; WebView is pinned to the owner generator page. -->
+        <activity
+            android:name="ru.playsoftware.j2meloader.bridge.BridgeConsoleActivity"
+            android:label="J2ME Perchance"
+            android:icon="@mipmap/ic_launcher"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <provider
             android:name="androidx.core.content.FileProvider"
