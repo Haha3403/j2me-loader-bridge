@@ -37,7 +37,7 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v13</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v14</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
@@ -48,7 +48,7 @@
       <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
       <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
     </div>
-    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v13</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v14</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
   </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -94,6 +94,8 @@
       <button id="chatSendBtn" style="padding:12px 18px;font-weight:800">GỬI ➤</button>
     </div>
     <div id="chatReplyEl" class="small" style="white-space:pre-wrap;margin-top:6px"></div>
+    <button type="button" id="openWebBtn" class="secondary" style="margin-top:6px;padding:10px 14px;font-weight:700">🌐 MỞ BẢN PERCHANCE.ORG — gõ tự nhiên, AI dịch lệnh giúp</button>
+    <div class="small" style="margin-top:4px">Khung nhắn lệnh ở trên là lệnh cứng chạy ngay trong app (không cần AI). Muốn nói tự nhiên kiểu “chụp cho tôi xem”, bấm nút web này — AI sẽ dịch thành lệnh rồi làm. Cần mạng.</div>
   </div>
 
   <div id="modeGuideEl" class="note" style="background:#14532d;border-color:#22c55e"></div>
@@ -377,12 +379,59 @@
         await window.J2MEBridge.key(keyArg.toUpperCase()); await refreshShot();
         return chatSay("⌨ Đã bấm phím " + keyArg.toUpperCase() + " trong game.");
       }
-      return chatSay("Chưa hiểu lệnh này. Thử: chụp màn hình · phím 5 · lên · mở game <tên game> · dừng · liệt kê file · đọc <đường dẫn> · ghi <đường dẫn>: <nội dung>");
+      var aiDone = await tryAiCommand(t);
+      if (aiDone) return chatSay(aiDone);
+      return chatSay("Chưa hiểu lệnh này. Thử: chụp màn hình · phím 5 · lên · mở game <tên> · dừng · liệt kê file · đọc <đường dẫn> · ghi <đường dẫn>: <nội dung> — hoặc bấm nút 🌐 mở bản web rồi nhắn tự nhiên để AI dịch.");
     } catch (e) { return chatSay("Lỗi: " + e.message); }
   }
   $("chatSendBtn").addEventListener("click", function () { runChatCommand($("chatInputEl").value); $("chatInputEl").value = ""; });
   $("chatInputEl").addEventListener("keydown", function (ev) {
     if (ev.key === "Enter") { ev.preventDefault(); $("chatSendBtn").click(); }
+  });
+
+  // ---------------------------------------------------------- v14: free-text
+  // AI fallback. Only exists on the published Perchance page (the engine
+  // provides generateText there); in the bundled in-app page it quietly
+  // returns null and the keyword parser above is the whole story — no
+  // network, no worker, instant.
+  async function tryAiCommand(text) {
+    var gen = null;
+    try { gen = (typeof root !== "undefined" && root.generateText) || (typeof generateText !== "undefined" ? generateText : null); } catch (e) {}
+    if (!gen) return null;
+    chatSay("🤔 Câu này không khớp lệnh cứng — đang hỏi AI dịch thành lệnh…");
+    try {
+      var instruction = "Bạn dịch yêu cầu của người dùng (tiếng Việt) thành MỘT lệnh JSON cho cầu nối điều khiển game J2ME trên điện thoại. Chỉ trả về DUY NHẤT một JSON object, không thêm bất kỳ chữ nào khác, đúng một trong các dạng:\n{\"type\":\"screenshot\"}\n{\"type\":\"key\",\"key\":\"5\"}\n{\"type\":\"launch\",\"game\":\"<tên game>\"}\n{\"type\":\"stop\"}\n{\"type\":\"list\",\"path\":\"converted\"}\n{\"type\":\"read\",\"path\":\"<đường dẫn file>\"}\n{\"type\":\"write\",\"path\":\"<đường dẫn file>\",\"content\":\"<nội dung ghi>\"}\n{\"type\":\"connect\"}\n{\"type\":\"none\",\"reply\":\"<câu trả lời ngắn bằng tiếng Việt>\"}\nPhím hợp lệ: 0-9, *, #, UP, DOWN, LEFT, RIGHT, OK, BACK, MENU, SOFT_LEFT, SOFT_RIGHT. TUYỆT ĐỐI không bịa đường dẫn file hay tên game; nếu thiếu thông tin thì type=none và reply hướng dẫn cần bổ sung gì.\nYêu cầu của người dùng:\n" + text;
+      var res = await gen(instruction);
+      var raw = String(res && res.text !== undefined ? res.text : res);
+      var m = raw.match(/\{[\s\S]*\}/);
+      if (!m) return null;
+      var c = JSON.parse(m[0]);
+      if (c.type === "screenshot") { await refreshShot(); return "🤖 AI hiểu là chụp màn hình — đã chụp, xem ở thẻ 🎮 Game."; }
+      if (c.type === "key" && c.key) { await window.J2MEBridge.key(String(c.key).toUpperCase()); await refreshShot(); return "🤖 AI dịch thành phím " + String(c.key).toUpperCase() + " — đã bấm trong game."; }
+      if (c.type === "launch" && c.game) { await window.J2MEBridge.launch(String(c.game)); await refreshShot(); return "🤖 AI dịch thành mở game " + c.game + " — đã mở."; }
+      if (c.type === "stop") { await window.J2MEBridge.stop(); return "🤖 AI dịch thành dừng game — đã dừng."; }
+      if (c.type === "list") { doList(String(c.path || "converted")); openMore(); return "🤖 AI dịch thành liệt kê thư mục " + (c.path || "converted") + "."; }
+      if (c.type === "read" && c.path) {
+        var rr = await window.J2MEBridge.read(String(c.path));
+        curPath = String(c.path); $("editPathEl").textContent = curPath; $("editorEl").value = rr.content || "";
+        openMore();
+        return "🤖 AI dịch thành đọc file " + c.path + " — nội dung đang mở ở mục sửa file.";
+      }
+      if (c.type === "write" && c.path) {
+        var wr = await window.J2MEBridge.write(String(c.path), String(c.content == null ? "" : c.content));
+        return "🤖 AI dịch thành ghi file " + wr.path + " (" + wr.size + " byte).";
+      }
+      if (c.type === "connect") { var ok = await connectCycle(true); return ok ? "🤖 Đã kết nối xong." : "🤖 Chưa nối được — xem thẻ 🔗 phía trên."; }
+      if (c.type === "none") return "🤖 " + String(c.reply || "Chưa rõ ý — nói rõ hơn nhé.");
+      return null;
+    } catch (e) { log("AI dịch lệnh lỗi: " + e.message); return null; }
+  }
+  // Web button only makes sense inside the app (in a browser you are
+  // already on the web). The in-app WebView allows perchance.org/<gen>.
+  if (!nativePresent()) { var ow = $("openWebBtn"); if (ow) ow.hidden = true; }
+  $("openWebBtn").addEventListener("click", function () {
+    chatSay("🌐 Đang mở bản Perchance.org trong app — ở đó gõ tự nhiên, AI sẽ dịch lệnh. (Cầu nối trong app vẫn hoạt động trên bản web này.)");
+    setTimeout(function () { window.location.href = "https://perchance.org/rg4m14ri"; }, 400);
   });
   function log(msg) {
     var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
