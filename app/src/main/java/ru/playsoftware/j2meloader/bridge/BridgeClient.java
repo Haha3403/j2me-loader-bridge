@@ -70,7 +70,8 @@ public final class BridgeClient {
     private static volatile Cfg cfg;
     private static volatile long cfgMtime = -1;
     private static Context appCtx;
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    // Package-private: BridgeOverlay (in-game button) posts onto the main thread through this.
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static final class Cfg {
         String relay, room, pass;
@@ -107,6 +108,20 @@ public final class BridgeClient {
         Thread t = new Thread(BridgeClient::loop, "J2ME-Bridge");
         t.setDaemon(true);
         t.start();
+        // In-game watcher: drops the floating "P" Perchance button onto the
+        // running game's window so the console panel is one tap away while
+        // playing (BridgeOverlay). Cheap poll, no-op when no game is running.
+        Thread watcher = new Thread(() -> {
+            while (true) {
+                try {
+                    MicroActivity act = ContextHolder.getActivity();
+                    if (act != null) BridgeOverlay.attach(act);
+                } catch (Throwable ignored) {}
+                try { Thread.sleep(1200); } catch (InterruptedException e) { return; }
+            }
+        }, "J2ME-Bridge-Overlay");
+        watcher.setDaemon(true);
+        watcher.start();
         Log.i(TAG, "started (waiting for bridge.json)");
     }
 
