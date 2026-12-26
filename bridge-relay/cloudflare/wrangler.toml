@@ -9,4 +9,4 @@ class_name = "RelayDO"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["RelayDO"]
+new_classes = ["RelayDO"]
