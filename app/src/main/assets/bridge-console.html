@@ -1,5 +1,4 @@
 
-
 <style>
   html { color-scheme: light dark; }
   body { text-align: left; font-family: system-ui, sans-serif; margin: 0; background: #101418; color: #e8eef4; }
@@ -34,15 +33,26 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v6</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v7</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
+
+  <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
+    <div style="font-weight:800;color:#fff;font-size:15px;margin-bottom:6px">☰ MENU — bấm 1 nút to ở đây để nhảy tới mục đó</div>
+    <div class="row" style="margin:0">
+      <button type="button" class="menuJumpBtn" data-target="gameCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#1e9e4a">🎮 Game</button>
+      <button type="button" class="menuJumpBtn" data-target="keysCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#d97706">⌨ Phím</button>
+      <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
+      <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
+    </div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v7</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+  </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
 
   <div id="internalBannerEl" class="note" hidden>
     📱 Trang đang mở <b>trong app J2ME</b> — cầu nối nội bộ: <b id="internalStateEl">…</b>
     <button id="internalToggleBtn" class="secondary" style="margin-left:8px">Bật/Tắt cầu nối</button>
-    <div class="small">Mặc định bật khi mở màn hình này từ app (hoặc nút <b>P</b> nổi trong game). Tắt bằng nút này hoặc công tắc phía trên trong app. Lệnh chỉ đi trong máy, qua đúng trang Perchance này.</div>
+    <div class="small">Mặc định bật khi mở màn hình này từ app. Tắt bằng nút này hoặc công tắc phía trên trong app. Lệnh chỉ đi trong máy, qua đúng trang Perchance này.</div>
   </div>
 
   <div class="note" id="modeBtnsEl" style="background:#1a2129;border-color:#2c3947">
@@ -87,7 +97,7 @@
   </div>
 
   <div class="grid">
-    <div class="card">
+    <div class="card" id="gameCardEl">
       <h2>Màn hình điện thoại (bấm vào ảnh = chạm)</h2>
       <img id="shotImgEl" alt="Ảnh chụp màn hình game J2ME">
       <canvas id="mockCanvasEl" width="240" height="320" hidden></canvas>
@@ -102,13 +112,13 @@
     </div>
 
     <div>
-      <div class="card">
+      <div class="card" id="keysCardEl">
         <h2>Bàn phím J2ME</h2>
         <div class="keys" id="keypadEl"></div>
         <div class="small" style="margin-top:6px">Phím: 0–9, *, #, lên/xuống/trái/phải, OK (giữa), SOFT_L/R, BACK, MENU. Ở chế độ keyphone, BACK được emulator tự map thành phím phải mềm như trên máy thật.</div>
       </div>
 
-      <div class="card" style="margin-top:12px">
+      <div class="card" style="margin-top:12px" id="filesCardEl">
         <h2>File trong emulatorDir</h2>
         <div class="row">
           <input id="pathInput" value="converted" style="flex:1 1 160px">
@@ -126,7 +136,7 @@
         <div class="small">Thư mục được ghi qua bridge: converted/, configs/, data/, fs/, templates/, shaders/, soundbanks/, dex_opt/ và bridge.json. Ngoài danh sách này sẽ bị từ chối — đó là khóa lõi.</div>
       </div>
 
-      <div class="card" style="margin-top:12px">
+      <div class="card" style="margin-top:12px" id="logCardEl">
         <h2>Log</h2>
         <pre id="logEl"></pre>
       </div>
@@ -147,6 +157,12 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var logEl = $("logEl"), statusEl = $("statusEl"), shotImgEl = $("shotImgEl");
+  document.querySelectorAll(".menuJumpBtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var t = document.getElementById(btn.getAttribute("data-target"));
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
   function log(msg) {
     var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
     logEl.textContent = line + "\n" + logEl.textContent;

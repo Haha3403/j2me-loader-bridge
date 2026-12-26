@@ -60,7 +60,12 @@ final class NativeBridge {
         WebView wv = new WebView(ctx);
         wv.getSettings().setJavaScriptEnabled(true);
         wv.getSettings().setDomStorageEnabled(true);
-        wv.getSettings().setAllowFileAccess(false);
+        // v7 FIX: the bundled console page IS a file:///android_asset/ URL, so
+        // file access must stay ON for it to load at all (v6 had this off,
+        // which could leave a blank screen = "no menu anywhere"). Content
+        // access stays off and every bridge call re-checks isAllowedUrl(),
+        // and navigation away from the two allowed URLs is blocked below.
+        wv.getSettings().setAllowFileAccess(true);
         wv.getSettings().setAllowContentAccess(false);
         wv.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         wv.getSettings().setSupportMultipleWindows(false);
@@ -82,6 +87,30 @@ final class NativeBridge {
                 if (!isAllowedUrl(url)) {
                     view.stopLoading();
                     Toast.makeText(ctx, "Trang này không thuộc Bridge Console — đã chặn.", Toast.LENGTH_LONG).show();
+                }
+            }
+
+            private final boolean[] triedFallback = {false};
+
+            // v7: if the bundled asset page somehow fails to load, fall back
+            // ONCE to the live generator URL instead of leaving a blank,
+            // menu-less screen.
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req,
+                                        android.webkit.WebResourceError err) {
+                if (req != null && req.isForMainFrame() && !triedFallback[0]
+                        && ASSET_URL.equals(req.getUrl().toString())) {
+                    triedFallback[0] = true;
+                    view.loadUrl(CONSOLE_URL);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, int errorCode, String description,
+                                        String failingUrl) {
+                if (!triedFallback[0] && ASSET_URL.equals(failingUrl)) {
+                    triedFallback[0] = true;
+                    view.loadUrl(CONSOLE_URL);
                 }
             }
         });

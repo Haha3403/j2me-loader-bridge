@@ -51,34 +51,65 @@ public final class BridgeConsoleActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(android.graphics.Color.parseColor("#101418"));
         // Keep the top bar below the status bar (no overlap with clock/icons).
         root.setPadding(0, statusBarHeight(), 0, 0);
 
+        // v7: top bar is now a solid BLUE strip with big white words so the
+        // menu cannot be missed (v6 used small default-styled buttons that
+        // blended into the status bar on some phones).
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackgroundColor(android.graphics.Color.parseColor("#2050C8"));
+        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
         Button back = new Button(this);
-        back.setText("◀");
+        back.setText("◀ Game");
+        back.setTextSize(14);
+        back.setTypeface(null, android.graphics.Typeface.BOLD);
+        back.setTextColor(android.graphics.Color.WHITE);
+        back.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         back.setContentDescription("Đóng trình duyệt, về game");
         back.setOnClickListener(v -> finish());
         toggle = new Switch(this);
         toggle.setText("Nội bộ");
         toggle.setTextOn("BẬT");
         toggle.setTextOff("TẮT");
+        toggle.setTextSize(13);
+        toggle.setTextColor(android.graphics.Color.WHITE);
         toggle.setChecked(BridgeClient.isInternalEnabled());
         toggle.setOnCheckedChangeListener((btn, on) -> BridgeClient.setInternalEnabled(on));
         Button own = new Button(this);
         own.setText("Mã máy");
-        own.setTextSize(12);
+        own.setTextSize(13);
+        own.setTypeface(null, android.graphics.Typeface.BOLD);
+        own.setTextColor(android.graphics.Color.WHITE);
+        own.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         own.setContentDescription("Hiện mã kết nối của máy này để dán vào trang Perchance");
         own.setOnClickListener(v -> showOwnCode(false));
         Button reload = new Button(this);
-        reload.setText("⟳");
+        reload.setText("⟳ Tải lại");
+        reload.setTextSize(13);
+        reload.setTypeface(null, android.graphics.Typeface.BOLD);
+        reload.setTextColor(android.graphics.Color.WHITE);
+        reload.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         reload.setOnClickListener(v -> webView.reload());
         bar.addView(back);
         bar.addView(toggle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(own);
         bar.addView(reload);
         root.addView(bar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // v7: permanent plain-text menu hint strip, readable even if any
+        // button rendering goes wrong on the user's phone.
+        android.widget.TextView menuHint = new android.widget.TextView(this);
+        menuHint.setText("☰ MENU: 🎮 Game = thanh cuối màn hình · 🌐 = ở lại trang này · ⌨ Phím · 📋 Dán mã");
+        menuHint.setTextColor(android.graphics.Color.WHITE);
+        menuHint.setTextSize(13);
+        menuHint.setTypeface(null, android.graphics.Typeface.BOLD);
+        menuHint.setBackgroundColor(android.graphics.Color.parseColor("#7C3AED"));
+        menuHint.setPadding(dp(8), dp(6), dp(8), dp(6));
+        root.addView(menuHint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         webView = NativeBridge.createConsoleWebView(this,
@@ -92,7 +123,7 @@ public final class BridgeConsoleActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(buildTaskbar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(72)));
         setContentView(root);
 
         // Opening this screen (launcher icon or in-game P button) IS the
@@ -131,24 +162,27 @@ public final class BridgeConsoleActivity extends Activity {
         LinearLayout taskbar = new LinearLayout(this);
         taskbar.setOrientation(LinearLayout.HORIZONTAL);
         taskbar.setBackgroundColor(android.graphics.Color.parseColor("#151A21"));
-        taskbar(taskbar, "🎮 Game", "Chuyển sang màn hình game", v -> bringGameFront());
-        taskbar(taskbar, "🌐 Perchance", "Trang Perchance này", v -> {
+        // v7: each taskbar button is now a solid colour block with bold
+        // 14sp white text — impossible to miss at the bottom of the screen.
+        taskbar(taskbar, "🎮 Game", "#1E9E4A", "Chuyển sang màn hình game", v -> bringGameFront());
+        taskbar(taskbar, "🌐 Perchance", "#2050C8", "Trang Perchance này", v -> {
             webView.setVisibility(View.VISIBLE);
             webView.requestFocus();
         });
-        taskbar(taskbar, "⌨ Phím", "Bật/tắt hàng phím nhanh gửi vào game", v -> {
+        taskbar(taskbar, "⌨ Phím", "#D97706", "Bật/tắt hàng phím nhanh gửi vào game", v -> {
             keysStrip.setVisibility(keysStrip.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
         });
-        taskbar(taskbar, "📋 Dán mã", "Dán mã kết nối relay từ bộ nhớ tạm vào app", v -> pastePairCode());
+        taskbar(taskbar, "📋 Dán mã", "#7C3AED", "Dán mã kết nối relay từ bộ nhớ tạm vào app", v -> pastePairCode());
         return taskbar;
     }
 
-    private void taskbar(LinearLayout parent, String label, String desc, View.OnClickListener click) {
-        Button b = new Button(this);
+    private void taskbar(LinearLayout parent, String label, String color, String desc, View.OnClickListener click) {
+        android.widget.Button b = new android.widget.Button(this);
         b.setText(label);
         b.setContentDescription(desc);
-        b.setTextSize(11);
-        b.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        b.setTextSize(14);
+        b.setTypeface(null, android.graphics.Typeface.BOLD);
+        b.setBackgroundColor(android.graphics.Color.parseColor(color));
         b.setTextColor(android.graphics.Color.WHITE);
         b.setOnClickListener(click);
         parent.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
