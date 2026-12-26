@@ -66,11 +66,17 @@ public final class BridgeConsoleActivity extends Activity {
         toggle.setTextOff("TẮT");
         toggle.setChecked(BridgeClient.isInternalEnabled());
         toggle.setOnCheckedChangeListener((btn, on) -> BridgeClient.setInternalEnabled(on));
+        Button own = new Button(this);
+        own.setText("Mã máy");
+        own.setTextSize(12);
+        own.setContentDescription("Hiện mã kết nối của máy này để dán vào trang Perchance");
+        own.setOnClickListener(v -> showOwnCode(false));
         Button reload = new Button(this);
         reload.setText("⟳");
         reload.setOnClickListener(v -> webView.reload());
         bar.addView(back);
         bar.addView(toggle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(own);
         bar.addView(reload);
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -86,7 +92,7 @@ public final class BridgeConsoleActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         root.addView(buildTaskbar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
         setContentView(root);
 
         // Opening this screen (launcher icon or in-game P button) IS the
@@ -145,7 +151,33 @@ public final class BridgeConsoleActivity extends Activity {
         b.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         b.setTextColor(android.graphics.Color.WHITE);
         b.setOnClickListener(click);
-        parent.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        parent.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** TH4: show this device's pairing code (selectable) for pasting into the page form. */
+    private void showOwnCode(boolean regenerate) {
+        String code = BridgeClient.ownPairCode(regenerate);
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+        b.setTitle("Mã kết nối của máy này");
+        if (code == null) {
+            b.setMessage("Máy này chưa có cấu hình relay.\n\nCách 1: Trên trang Perchance bấm 📋 Copy mã kết nối, rồi về đây bấm 📋 Dán mã ở thanh dưới cùng.\nCách 2: tạo file bridge.json trong thư mục J2ME-Loader rồi mở lại màn hình này.");
+            b.setPositiveButton("Đã hiểu", null);
+            b.show();
+            return;
+        }
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setText(code);
+        et.setTextIsSelectable(true);
+        et.setKeyListener(null);
+        et.setTextSize(13);
+        b.setView(et);
+        b.setPositiveButton("Tạo mã mới", (d, w) -> showOwnCode(true));
+        b.setNeutralButton("Đóng", null);
+        b.show();
     }
 
     private void bringGameFront() {

@@ -34,7 +34,7 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v5</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v6</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -579,7 +579,27 @@
   ["relayInput", "roomInput", "passInput"].forEach(function (id) { $(id).addEventListener("input", refreshPairCode); });
 
   loadCfgLocal();
-  if (nativePresent()) {
+  // Special-link connect (TH3): ?relay=&room=&pass= or ?code=J2MEBRIDGE1|... in
+  // query OR hash -> prefill the form, switch to Relay, try connecting once.
+  var urlCfgApplied = false;
+  try {
+    var rawQ = location.search.replace(/^\?/, "") + (location.hash && location.hash.indexOf("=") > -1 ? "&" + location.hash.slice(1) : "");
+    var qs = new URLSearchParams(rawQ);
+    var qRelay = qs.get("relay"), qRoom = qs.get("room"), qPass = qs.get("pass"), qCode = qs.get("code");
+    if (qCode) { var pp = qCode.split("|"); if (pp[0] === "J2MEBRIDGE1" && pp.length >= 4) { qRelay = pp[1]; qRoom = pp[2]; qPass = pp.slice(3).join("|"); } }
+    if (qRelay || qRoom || qPass) {
+      urlCfgApplied = true;
+      if (qRelay) $("relayInput").value = qRelay;
+      if (qRoom) $("roomInput").value = qRoom;
+      if (qPass) $("passInput").value = qPass;
+      $("modeSel").value = "relay";
+      try { syncModeButtons("relay"); $("relayAdvancedEl").open = true; } catch (e) {}
+      refreshPairCode();
+      log("Đã nhận cấu hình từ đường dẫn đặc biệt — đang thử nối Relay (lưu ý: chỉ dùng link có pass trong môi trường riêng tư).");
+      setTimeout(function () { $("connectBtn").click(); }, 300);
+    }
+  } catch (e) {}
+  if (nativePresent() && !urlCfgApplied) {
     $("internalBannerEl").hidden = false;
     try { setMode("internal"); } catch (e) { $("modeSel").value = "internal"; }
     log("Phát hiện cầu nối nội bộ trong app — mặc định dùng đường nội bộ, không cần relay.");
@@ -593,3 +613,4 @@
   doList("converted");
   log("Bridge Console sẵn sàng. Mặc định: điện thoại mô phỏng. Chọn Relay thật + nhập URL/mật khẩu để nối điện thoại.");
 })();
+</script>

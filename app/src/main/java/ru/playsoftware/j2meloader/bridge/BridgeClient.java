@@ -142,20 +142,10 @@ public final class BridgeClient {
         Thread t = new Thread(BridgeClient::loop, "J2ME-Bridge");
         t.setDaemon(true);
         t.start();
-        // In-game watcher: drops the floating "P" Perchance button onto the
-        // running game's window so the console panel is one tap away while
-        // playing (BridgeOverlay). Cheap poll, no-op when no game is running.
-        Thread watcher = new Thread(() -> {
-            while (true) {
-                try {
-                    MicroActivity act = ContextHolder.getActivity();
-                    if (act != null) BridgeOverlay.attach(act);
-                } catch (Throwable ignored) {}
-                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
-            }
-        }, "J2ME-Bridge-Overlay");
-        watcher.setDaemon(true);
-        watcher.start();
+        // NOTE: no in-game floating button (removed): it blocked the view and
+        // embedding a WebView in the game window was fragile. The console
+        // screen is entered via the "J2ME Perchance" launcher icon instead,
+        // and its always-visible bottom taskbar switches back to the game.
         Log.i(TAG, "started (waiting for bridge.json)");
     }
 
@@ -259,6 +249,30 @@ public final class BridgeClient {
                 sleep(3_000);
             }
         }
+    }
+
+    // ------------------------------------------------- own pairing code (TH4)
+    // The app mints its own room+pass (relay URL reused from the current
+    // bridge.json), shows J2MEBRIDGE1|relay|room|pass for the user to copy
+    // into the Perchance page form — the reverse pairing direction.
+    private static String randomToken(int len) {
+        String alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+        StringBuilder sb = new StringBuilder(len);
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        for (int i = 0; i < len; i++) sb.append(alphabet.charAt(rnd.nextInt(alphabet.length())));
+        return sb.toString();
+    }
+
+    static synchronized String ownPairCode(boolean regenerate) {
+        Cfg c = ensureCfg();
+        if (c == null) return null;
+        if (regenerate) {
+            String room = "j2me-" + randomToken(8).toLowerCase();
+            String pass = randomToken(16);
+            if (!saveBridgeConfig(c.relay, room, pass)) return null;
+            return "J2MEBRIDGE1|" + c.relay + "|" + room + "|" + pass;
+        }
+        return "J2MEBRIDGE1|" + c.relay + "|" + c.room + "|" + c.pass;
     }
 
     private static void sleep(long ms) {
