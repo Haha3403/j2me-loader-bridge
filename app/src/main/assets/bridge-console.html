@@ -32,7 +32,7 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v8</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v9</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
@@ -43,7 +43,7 @@
       <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
       <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
     </div>
-    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v8</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v9</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
   </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -63,7 +63,9 @@
     </div>
   </div>
 
-  <div class="bar">
+  <div id="modeGuideEl" class="note" style="background:#14532d;border-color:#22c55e"></div>
+
+  <div class="bar" id="relayBarEl">
     <label>Chế độ
       <select id="modeSel" hidden>
         <option value="mock" selected>Điện thoại mô phỏng (trong trang)</option>
@@ -488,6 +490,21 @@
       el.style.outline = on ? "3px solid #22c55e" : "";
       el.style.background = on ? "#2563eb" : "";
     });
+    // v9: each mode shows ONLY its own parts + a short guide. (v7/v8 showed
+    // the relay form, room/pass boxes and copy-code card in every mode,
+    // which made the page look like homework.) Internal/mock need no typing.
+    var relayOnly = (m === "relay");
+    var bar = $("relayBarEl");
+    if (bar) { bar.hidden = !relayOnly; bar.style.display = relayOnly ? "" : "none"; }
+    var pc = $("pairCardEl");
+    if (pc) { pc.hidden = !relayOnly; pc.style.display = relayOnly ? "" : "none"; }
+    var guides = {
+      internal: "📱 <b>CHẾ ĐỘ TRONG APP — KHÔNG CẦN NHẬP GÌ CẢ.</b><br>① Bấm <b>🎮 GAME</b> ở thanh dưới cùng màn hình điện thoại để về game đang chơi.<br>② Quay lại trang này, bấm <b>📷 Chụp màn hình</b> ở mục Game bên dưới để xem game.<br>③ Bấm phím ở mục <b>⌨ Phím</b> để điều khiển game; sửa file game ở mục <b>📁 File</b>.",
+      mock: "🧪 <b>CHẾ ĐỘ GIẢ LẬP — chơi thử ngay trong trang này</b>, không nối điện thoại thật.<br>Bấm <b>Launch</b> ở mục Game bên dưới, rồi bấm phím số/mũi tên hoặc chạm vào ảnh. Mọi thứ ở đây là đồ giả để tập dùng.",
+      relay: "🌐 <b>CHẾ ĐỘ TỪ XA — cần nhập 3 ô hiện ra ngay dưới đây:</b><br>• <b>Relay URL</b>: địa chỉ relay của bạn (ví dụ <code>https://xxxx.trycloudflare.com</code> — chỉ có khi bạn đã chạy relay + Cloudflare Tunnel).<br>• <b>Room</b>: để nguyên <code>j2me-bridge</code>.<br>• <b>Mật khẩu cầu nối</b>: mật khẩu bạn tự đặt, dài ≥ 8 ký tự, phải trùng với <code>pass</code> trong file bridge.json trên điện thoại.<br>Xong bấm <b>✓ Kết nối / Kiểm tra</b>, rồi bấm <b>📋 Copy mã kết nối</b> ở thẻ tím và dán vào app bằng nút 📋 Dán mã ở thanh dưới cùng."
+    };
+    var g = $("modeGuideEl");
+    if (g) g.innerHTML = guides[m] || "";
   }
   function setMode(m) {
     $("modeSel").value = m;
