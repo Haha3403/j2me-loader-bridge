@@ -95,8 +95,8 @@ public final class BridgeConsoleActivity extends Activity {
             BridgeClient.setInternalEnabled(true);
             toggle.setChecked(true);
         }
-        Log.i(TAG, "console opening " + NativeBridge.CONSOLE_URL);
-        webView.loadUrl(NativeBridge.CONSOLE_URL);
+        Log.i(TAG, "console opening " + NativeBridge.ASSET_URL);
+        webView.loadUrl(NativeBridge.ASSET_URL);
     }
 
     private int statusBarHeight() {
@@ -141,7 +141,7 @@ public final class BridgeConsoleActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setContentDescription(desc);
-        b.setTextSize(13);
+        b.setTextSize(11);
         b.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         b.setTextColor(android.graphics.Color.WHITE);
         b.setOnClickListener(click);

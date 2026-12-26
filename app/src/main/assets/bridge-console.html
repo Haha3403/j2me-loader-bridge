@@ -1,0 +1,595 @@
+
+
+<style>
+  html { color-scheme: light dark; }
+  body { text-align: left; font-family: system-ui, sans-serif; margin: 0; background: #101418; color: #e8eef4; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  .sub { opacity: .75; font-size: 13px; margin-bottom: 10px; }
+  .note { background: #2a2113; border: 1px solid #8a6d2f; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; background: #1a2129; border: 1px solid #2c3947; border-radius: 10px; padding: 10px; }
+  .bar label { display: flex; flex-direction: column; font-size: 12px; gap: 3px; flex: 1 1 160px; }
+  input, select, textarea, button { font: inherit; }
+  input, select, textarea { background: #0d1218; color: #e8eef4; border: 1px solid #3a4a5c; border-radius: 6px; padding: 6px 8px; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.secondary { background: #334155; }
+  button.danger { background: #b91c1c; }
+  button:active { transform: translateY(1px); }
+  .grid { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: #1a2129; border: 1px solid #2c3947; border-radius: 10px; padding: 10px; }
+  .card h2 { font-size: 15px; margin: 2px 0 8px; }
+  #shotImgEl { width: 100%; max-height: 560px; object-fit: contain; background: #000; border-radius: 6px; cursor: crosshair; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .keys button { background: #0d1218; border: 1px solid #3a4a5c; padding: 15px 4px; font-size: 17px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin: 8px 0; }
+  .row button { overflow: visible; }
+  #fileListEl { list-style: none; margin: 6px 0; padding: 0; font-size: 14px; }
+  #fileListEl li { padding: 4px 6px; border-radius: 5px; cursor: pointer; }
+  #fileListEl li:hover { background: #243041; }
+  #editorEl { width: 100%; min-height: 130px; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 13px; }
+  #logEl { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; max-height: 180px; overflow: auto; background: #0d1218; border-radius: 6px; padding: 8px; margin: 0; }
+  .small { font-size: 12px; opacity: .8; }
+  code { background: #0d1218; padding: 1px 5px; border-radius: 4px; }
+</style>
+
+<div class="wrap">
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v5</span></h1>
+  <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
+
+  <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
+
+  <div id="internalBannerEl" class="note" hidden>
+    📱 Trang đang mở <b>trong app J2ME</b> — cầu nối nội bộ: <b id="internalStateEl">…</b>
+    <button id="internalToggleBtn" class="secondary" style="margin-left:8px">Bật/Tắt cầu nối</button>
+    <div class="small">Mặc định bật khi mở màn hình này từ app (hoặc nút <b>P</b> nổi trong game). Tắt bằng nút này hoặc công tắc phía trên trong app. Lệnh chỉ đi trong máy, qua đúng trang Perchance này.</div>
+  </div>
+
+  <div class="note" id="modeBtnsEl" style="background:#1a2129;border-color:#2c3947">
+    <div style="font-weight:700;margin-bottom:6px">Bạn đang dùng kiểu nào? (bấm 1 trong 3 ô to này)</div>
+    <div class="row" style="margin:0">
+      <button type="button" id="modeMockBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">🧪 Giả lập<br><span class="small">chơi thử</span></button>
+      <button type="button" id="modeInternalBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">📱 Trong app<br><span class="small">tự nối</span></button>
+      <button type="button" id="modeRelayBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">🌐 Từ xa<br><span class="small">AI bấm hộ</span></button>
+    </div>
+  </div>
+
+  <div class="bar">
+    <label>Chế độ
+      <select id="modeSel" hidden>
+        <option value="mock" selected>Điện thoại mô phỏng (trong trang)</option>
+        <option value="internal">Cầu nối nội bộ trong app (mở trang này trong app J2ME)</option>
+        <option value="relay">Relay thật (điện thoại của bạn)</option>
+      </select>
+    </label>
+    <details id="relayAdvancedEl" style="flex:2 1 320px">
+      <summary style="cursor:pointer;font-size:13px">⚙️ Nâng cao — Relay (chỉ cần khi chọn “Tôi điều khiển từ xa”)</summary>
+    <label>Relay URL (chỉ dùng ở chế độ Relay thật)
+      <input id="relayInput" placeholder="https://xxxx.trycloudflare.com" autocomplete="off">
+    </label>
+    <label>Room
+      <input id="roomInput" value="j2me-bridge" autocomplete="off">
+    </label>
+    <label>Mật khẩu cầu nối
+      <input id="passInput" type="password" placeholder="pass trong bridge.json" autocomplete="off">
+    </label>
+    </details>
+    <button id="connectBtn" style="font-size:16px;padding:10px 18px">✓ Kết nối / Kiểm tra</button>
+  </div>
+  <div class="row">
+    <input id="pairCodeInput" readonly style="flex:1 1 260px" placeholder="Nhập Relay URL + mật khẩu ở trên để sinh mã kết nối…">
+    <button id="copyPairBtn" style="padding:12px 16px;font-size:15px">📋 Copy mã kết nối</button>
+    <span class="small">Chỉ cần khi dùng Relay thật: copy mã này rồi trong app (màn hình Perchance) bấm nút 📋 Dán mã ở thanh dưới cùng — app tự lưu cấu hình, không phải tạo bridge.json bằng tay.</span>
+  </div>
+  <div class="row small">
+    <span id="statusEl">Chưa kết nối.</span>
+    <label><input type="checkbox" id="autoShotChk"> Tự chụp lại mỗi 2,5 giây</label>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Màn hình điện thoại (bấm vào ảnh = chạm)</h2>
+      <img id="shotImgEl" alt="Ảnh chụp màn hình game J2ME">
+      <canvas id="mockCanvasEl" width="240" height="320" hidden></canvas>
+      <div class="row">
+        <button id="shotBtn" class="secondary">📷 Chụp màn hình</button>
+        <button id="stopBtn" class="danger">Stop game</button>
+      </div>
+      <div class="row">
+        <input id="gameInput" value="DemoGame" style="flex:1 1 140px" placeholder="Tên game trong converted/">
+        <button id="launchBtn">Launch</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>Bàn phím J2ME</h2>
+        <div class="keys" id="keypadEl"></div>
+        <div class="small" style="margin-top:6px">Phím: 0–9, *, #, lên/xuống/trái/phải, OK (giữa), SOFT_L/R, BACK, MENU. Ở chế độ keyphone, BACK được emulator tự map thành phím phải mềm như trên máy thật.</div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h2>File trong emulatorDir</h2>
+        <div class="row">
+          <input id="pathInput" value="converted" style="flex:1 1 160px">
+          <button id="listBtn" class="secondary">Liệt kê</button>
+        </div>
+        <ul id="fileListEl"></ul>
+        <div class="small">Đang sửa: <code id="editPathEl">(chưa chọn file)</code></div>
+        <textarea id="editorEl" spellcheck="false" placeholder="Nội dung file sẽ hiện ở đây khi bấm vào một file…"></textarea>
+        <div class="row">
+          <select id="encSel"><option value="text">text (UTF-8)</option><option value="base64">base64</option></select>
+          <button id="loadBtn" class="secondary">Đọc lại</button>
+          <button id="saveBtn">Lưu file</button>
+          <button id="deleteBtn" class="danger">Xóa</button>
+        </div>
+        <div class="small">Thư mục được ghi qua bridge: converted/, configs/, data/, fs/, templates/, shaders/, soundbanks/, dex_opt/ và bridge.json. Ngoài danh sách này sẽ bị từ chối — đó là khóa lõi.</div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h2>Log</h2>
+        <pre id="logEl"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="small" style="margin-top:10px">
+    Dành cho AI/devkit (giống môi trường làm việc trong editor): <code>await J2MEBridge.status()</code> ·
+    <code>await J2MEBridge.screenshot()</code> (trả data URL) · <code>await J2MEBridge.tap(0.5,0.5)</code> ·
+    <code>await J2MEBridge.key("5")</code> · <code>await J2MEBridge.list("converted")</code> ·
+    <code>await J2MEBridge.read("configs/DemoGame/config.json")</code> ·
+    <code>await J2MEBridge.write(path, content)</code> · <code>await J2MEBridge.launch("DemoGame")</code> ·
+    <code>await J2MEBridge.stop()</code>
+  </div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var logEl = $("logEl"), statusEl = $("statusEl"), shotImgEl = $("shotImgEl");
+  function log(msg) {
+    var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
+    logEl.textContent = line + "\n" + logEl.textContent;
+    console.log("[J2MEBridge]", msg);
+  }
+  function cfg() {
+    return {
+      mode: $("modeSel").value,
+      relay: $("relayInput").value.trim().replace(/\/+$/, ""),
+      room: $("roomInput").value.trim() || "j2me-bridge",
+      pass: $("passInput").value
+    };
+  }
+  function saveCfgLocal() {
+    try { sessionStorage.setItem("j2mebridge.cfg", JSON.stringify({ mode: $("modeSel").value, relay: $("relayInput").value, room: $("roomInput").value })); } catch (e) {}
+  }
+  function loadCfgLocal() {
+    try {
+      var c = JSON.parse(sessionStorage.getItem("j2mebridge.cfg") || "null");
+      if (c) { if (c.mode) $("modeSel").value = c.mode; if (c.relay) $("relayInput").value = c.relay; if (c.room) $("roomInput").value = c.room; }
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------- mock phone
+  // In-page stand-in for a real phone: same command semantics (incl. the
+  // write whitelist + running-dex lock) so the console + AI API can be
+  // exercised end-to-end before any relay/phone exists.
+  var WRITE_TOP = ["converted", "configs", "data", "fs", "templates", "shaders", "soundbanks", "dex_opt"];
+  var mock = {
+    running: false, game: null, screen: "menu", cursor: 0,
+    heroX: 60, heroY: 180, hp: 80, gold: 1250, lastKey: null, lastTap: null, keysLog: [],
+    files: {
+      "converted/DemoGame/converted.dex.conf": "MIDlet-Name: DemoQuest\nMIDlet-Vendor: BridgeLab\nMIDlet-Version: 1.0\nCanvas",
+      "converted/DemoGame/res.jar": "(binary placeholder — ban dau dung o che do text; dung base64 khi ghi file nhi phan)",
+      "converted/DemoGame/icon.png": "(icon placeholder)",
+      "converted/AnotherGame/converted.dex.conf": "MIDlet-Name: AnotherGame\nCanvas",
+      "configs/DemoGame/config.json": JSON.stringify({ width: 240, height: 320, sound: true, profile: "default" }, null, 2),
+      "configs/AnotherGame/config.json": JSON.stringify({ width: 176, height: 220 }, null, 2),
+      "data/DemoGame/save.txt": "score=1250\nlevel=3\nhero=Knight",
+      "templates/default.xml": "<profile name=\"default\"><keylayout>standard</keylayout></profile>",
+      "bridge.json": JSON.stringify({ relay: "(mock — khong co relay that)", room: "mock", pass: "********" }, null, 2)
+    }
+  };
+  function mockPath(p) {
+    var s = String(p || "").replace(/\\/g, "/");
+    while (s.charAt(0) === "/") s = s.slice(1);
+    var parts = s.split("/"), out = [];
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i] === "" || parts[i] === ".") continue;
+      if (parts[i] === "..") { if (out.length) out.pop(); continue; }
+      out.push(parts[i]);
+    }
+    return out.join("/");
+  }
+  function mockCheckWrite(p) {
+    var rel = mockPath(p);
+    if (!rel) throw new Error("refusing to write emulator root itself");
+    if (rel === "bridge.json") return rel;
+    var top = rel.split("/")[0];
+    if (WRITE_TOP.indexOf(top) < 0) throw new Error("write denied outside whitelist (top dir '" + top + "'): " + rel);
+    if (mock.running && mock.game && (rel === "converted/" + mock.game + "/converted.dex" || rel === "converted/" + mock.game + "/converted.dex.conf"))
+      throw new Error("game '" + mock.game + "' is running; stop it before writing its dex");
+    return rel;
+  }
+  function mockGames() {
+    var seen = {}, out = [];
+    Object.keys(mock.files).forEach(function (p) {
+      var seg = p.split("/");
+      if (seg[0] === "converted" && seg[1] && !seen[seg[1]]) { seen[seg[1]] = 1; out.push(seg[1]); }
+    });
+    return out;
+  }
+  function drawMock() {
+    var cv = $("mockCanvasEl"), ctx = cv.getContext("2d");
+    ctx.fillStyle = "#1b3a2a"; ctx.fillRect(0, 0, 240, 320);
+    if (!mock.running) {
+      ctx.fillStyle = "#0d2818"; ctx.fillRect(0, 0, 240, 320);
+      ctx.fillStyle = "#ffd75e"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("J2ME-Loader", 120, 70);
+      ctx.font = "12px sans-serif"; ctx.fillStyle = "#bfe3cc";
+      ctx.fillText("(mock phone — chua chay game)", 120, 92);
+      ctx.font = "13px monospace"; ctx.textAlign = "left";
+      mockGames().forEach(function (g, i) {
+        ctx.fillStyle = i === mock.cursor % Math.max(1, mockGames().length) ? "#ffd75e" : "#e8eef4";
+        ctx.fillText((i === mock.cursor % Math.max(1, mockGames().length) ? "> " : "  ") + g, 34, 150 + i * 22);
+      });
+    } else if (mock.screen === "menu") {
+      ctx.fillStyle = "#ffd75e"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText(mock.game, 120, 50);
+      ctx.font = "14px sans-serif"; ctx.textAlign = "left";
+      ["Choi", "Tiep tuc (HP " + mock.hp + ")", "Cai dat"].forEach(function (t, i) {
+        ctx.fillStyle = i === mock.cursor ? "#0d2818" : "rgba(0,0,0,0)";
+        if (i === mock.cursor) ctx.fillRect(24, 88 + i * 30, 192, 24);
+        ctx.fillStyle = i === mock.cursor ? "#ffd75e" : "#ffffff";
+        ctx.fillText((i === mock.cursor ? "> " : "  ") + t, 34, 106 + i * 30);
+      });
+    } else {
+      ctx.fillStyle = "#63a83f"; ctx.fillRect(0, 42, 240, 210);
+      ctx.fillStyle = "#7fc455"; for (var i = 0; i < 8; i++) ctx.fillRect((i * 37) % 240, 60 + (i * 29) % 180, 20, 10);
+      ctx.fillStyle = "#ffd75e"; ctx.fillRect(mock.heroX - 10, mock.heroY - 14, 20, 28);
+      ctx.fillStyle = "#b91c1c"; ctx.fillRect(mock.heroX - 10, mock.heroY - 22, 20, 6);
+      ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "left";
+      ctx.fillText("HP " + mock.hp + "/100   Vang " + mock.gold, 8, 18);
+      ctx.fillStyle = "#333"; ctx.fillRect(8, 24, 120, 8);
+      ctx.fillStyle = "#e11d48"; ctx.fillRect(8, 24, 120 * mock.hp / 100, 8);
+      if (mock.lastTap) { ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.arc(mock.lastTap.x * 240, mock.lastTap.y * 320, 8, 0, 7); ctx.stroke(); }
+    }
+    ctx.fillStyle = "#111827"; ctx.fillRect(0, 286, 240, 34);
+    ctx.fillStyle = "#e5e7eb"; ctx.font = "12px sans-serif";
+    ctx.textAlign = "left"; ctx.fillText(mock.running ? "LSK: OK" : "(chua chay)", 8, 307);
+    ctx.textAlign = "right"; ctx.fillText(mock.running ? "RSK: Thoat" : "", 232, 307);
+    if (mock.lastKey) { ctx.textAlign = "center"; ctx.fillText("phim: " + mock.lastKey, 120, 307); }
+    try { shotImgEl.src = cv.toDataURL("image/jpeg", 0.85); } catch (e) {}
+  }
+  function mockStatus() {
+    return { emuDir: "(mock:/sdcard/J2ME-Loader)", running: mock.running, runningGame: mock.running ? mock.game : null, games: mockGames(), mock: true };
+  }
+  function mockExec(cmd) {
+    var p, top;
+    switch (cmd.type) {
+      case "ping": case "status": return mockStatus();
+      case "screenshot": drawMock(); return { mime: "image/jpeg", dataUrl: $("mockCanvasEl").toDataURL("image/jpeg", 0.85) };
+      case "tap": {
+        mock.lastTap = { x: cmd.x, y: cmd.y };
+        if (!mock.running) { /* tap picks a game row */ }
+        else if (mock.screen === "menu") {
+          var idx = Math.floor((cmd.y * 320 - 88) / 30);
+          if (idx >= 0 && idx <= 2) { mock.cursor = idx; mock.screen = idx === 2 ? "menu" : "playing"; }
+        } else { mock.heroX = Math.round(cmd.x * 240); mock.heroY = Math.round(cmd.y * 320); mock.gold += 5; }
+        drawMock(); return { tapped: true, mock: true };
+      }
+      case "swipe": drawMock(); return { swiped: true, mock: true };
+      case "key": {
+        var k = String(cmd.key || "").toUpperCase(); mock.lastKey = k; mock.keysLog.push(k);
+        if (mock.running && mock.screen === "menu") {
+          if (k === "UP") mock.cursor = (mock.cursor + 2) % 3;
+          if (k === "DOWN") mock.cursor = (mock.cursor + 1) % 3;
+          if (k === "OK" || k === "FIRE" || k === "5") mock.screen = mock.cursor === 2 ? "menu" : "playing";
+          if (k === "SOFT_RIGHT") { mock.running = false; mock.screen = "menu"; }
+        } else if (mock.running && mock.screen === "playing") {
+          if (k === "LEFT") mock.heroX = Math.max(14, mock.heroX - 16);
+          if (k === "RIGHT") mock.heroX = Math.min(226, mock.heroX + 16);
+          if (k === "UP") mock.heroY = Math.max(58, mock.heroY - 16);
+          if (k === "DOWN") mock.heroY = Math.min(240, mock.heroY + 16);
+          if (k === "OK" || k === "5") { mock.gold += 25; mock.hp = Math.min(100, mock.hp + 2); }
+          if (k >= "0" && k <= "9") mock.gold += Number(k);
+          if (k === "SOFT_RIGHT") mock.screen = "menu";
+        } else if (!mock.running) {
+          if (k === "DOWN") mock.cursor++;
+          if (k === "UP") mock.cursor = Math.max(0, mock.cursor - 1);
+        }
+        drawMock(); return { key: cmd.key, mock: true };
+      }
+      case "list": {
+        p = mockPath(cmd.path || "");
+        var prefix = p ? p + "/" : "", entries = [], dirs = {};
+        Object.keys(mock.files).forEach(function (fp) {
+          if (p && fp !== p && fp.indexOf(prefix) !== 0) return;
+          var rest = fp.slice(prefix.length);
+          if (!rest) return;
+          var seg = rest.split("/");
+          if (seg.length > 1) dirs[seg[0]] = 1;
+          else entries.push({ name: seg[0], dir: false, size: mock.files[fp].length, modified: 0 });
+        });
+        Object.keys(dirs).forEach(function (d) { entries.push({ name: d, dir: true, size: 0, modified: 0 }); });
+        entries.sort(function (a, b) { return (a.dir === b.dir ? 0 : a.dir ? -1 : 1) || a.name.localeCompare(b.name); });
+        return { path: p, entries: entries, mock: true };
+      }
+      case "read": {
+        p = mockPath(cmd.path || "");
+        if (!(p in mock.files)) throw new Error("not a file: " + p);
+        var content = mock.files[p];
+        if (cmd.encoding === "base64") return { path: p, size: content.length, encoding: "base64", content: btoa(unescape(encodeURIComponent(content))), mock: true };
+        return { path: p, size: content.length, encoding: "text", content: content, mock: true };
+      }
+      case "write": {
+        p = mockCheckWrite(cmd.path || "");
+        mock.files[p] = cmd.encoding === "base64" ? decodeURIComponent(escape(atob(cmd.content || ""))) : String(cmd.content || "");
+        return { path: p, size: mock.files[p].length, mock: true };
+      }
+      case "delete": {
+        p = mockCheckWrite(cmd.path || "");
+        var hit = false;
+        Object.keys(mock.files).forEach(function (fp) { if (fp === p || fp.indexOf(p + "/") === 0) { delete mock.files[fp]; hit = true; } });
+        return { path: p, deleted: hit, mock: true };
+      }
+      case "launch": {
+        var g = String(cmd.game || "").split("/").pop();
+        if (mockGames().indexOf(g) < 0) throw new Error("no converted.dex for game: " + g);
+        if (mock.running) throw new Error("game already running: " + mock.game + " (stop it first)");
+        mock.running = true; mock.game = g; mock.screen = "menu"; mock.cursor = 0; drawMock();
+        return { launched: g, mock: true };
+      }
+      case "stop": mock.running = false; mock.game = null; mock.screen = "menu"; drawMock(); return { stopped: true, mock: true };
+      default: throw new Error("unknown cmd type: " + cmd.type);
+    }
+  }
+
+  // ---------------------------------------------------------- real relay
+  async function relayCmd(cmd) {
+    var c = cfg();
+    if (!c.relay) throw new Error("chưa nhập Relay URL");
+    if (c.pass.length < 8) throw new Error("chưa nhập mật khẩu cầu nối (tối thiểu 8 ký tự, giống bridge.json)");
+    var headers = { "Content-Type": "application/json", "X-Bridge-Pass": c.pass };
+    var r = await fetch(c.relay + "/cmd", { method: "POST", headers: headers, body: JSON.stringify({ room: c.room, cmd: cmd }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error("relay /cmd HTTP " + r.status + ": " + (j.error || r.statusText));
+    var id = j.id, deadline = Date.now() + 75000;
+    while (Date.now() < deadline) {
+      await new Promise(function (res) { setTimeout(res, 400); });
+      var rr = await fetch(c.relay + "/result?room=" + encodeURIComponent(c.room) + "&id=" + encodeURIComponent(id), { headers: headers });
+      var jj = await rr.json().catch(function () { return {}; });
+      if (!rr.ok) throw new Error("relay /result HTTP " + rr.status + ": " + (jj.error || rr.statusText));
+      if (!jj.pending) { if (!jj.ok) throw new Error(jj.error || "phone returned error"); return jj.result; }
+    }
+    throw new Error("timeout chờ điện thoại trả lời (kiểm tra relay + bridge.json + mạng điện thoại)");
+  }
+  async function relayStatus() {
+    var c = cfg();
+    if (!c.relay) throw new Error("chưa nhập Relay URL");
+    var r = await fetch(c.relay + "/status?room=" + encodeURIComponent(c.room), { headers: { "X-Bridge-Pass": c.pass } });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error("relay /status HTTP " + r.status + ": " + (j.error || r.statusText));
+    return j;
+  }
+
+  // ------------------------------------------------- internal (in-app) bridge
+  // Present only when this page is opened inside the J2ME app's own WebView
+  // (BridgeConsoleActivity). Routing priority: internal when in-app (unless
+  // the user explicitly picked Relay), so beginners get the zero-setup path.
+  function nativePresent() {
+    return typeof window.J2MEBridgeNative !== "undefined" && window.J2MEBridgeNative && typeof window.J2MEBridgeNative.execute === "function";
+  }
+  function nativeExec(cmd) {
+    var raw = window.J2MEBridgeNative.execute(JSON.stringify(cmd));
+    var j; try { j = JSON.parse(raw); } catch (e) { throw new Error("cầu nối nội bộ trả dữ liệu lạ"); }
+    if (!j.ok) throw new Error(j.error || "cầu nối nội bộ lỗi");
+    return j.result;
+  }
+
+  async function execCmd(cmd) {
+    if (cfg().mode === "internal") {
+      if (!nativePresent()) throw new Error("Cầu nối nội bộ chỉ chạy khi mở trang này TRONG app J2ME bằng icon “J2ME Perchance”. Ở trình duyệt thường hãy chọn Mô phỏng hoặc Relay thật.");
+      return nativeExec(cmd);
+    }
+    if (nativePresent() && cfg().mode !== "relay") return nativeExec(cmd);
+    if (cfg().mode === "mock") return mockExec(cmd);
+    return relayCmd(cmd);
+  }
+
+  // ---------------------------------------------------------- public API (AI/devkit dùng qua page_eval)
+  window.J2MEBridge = {
+    setConfig: function (o) {
+      o = o || {};
+      if (o.mode) $("modeSel").value = o.mode;
+      if (o.relay !== undefined) $("relayInput").value = o.relay;
+      if (o.room) $("roomInput").value = o.room;
+      if (o.pass !== undefined) $("passInput").value = o.pass;
+      saveCfgLocal();
+      try { refreshPairCode(); syncModeButtons(cfg().mode); } catch (e) {}
+      return cfg();
+    },
+    config: cfg,
+    status: async function () {
+      if (nativePresent()) {
+        var en = false; try { en = window.J2MEBridgeNative.isEnabled(); } catch (e) {}
+        if (!en) return { internal: true, enabled: false, running: false, runningGame: null, games: [] };
+        var st = nativeExec({ type: "status" }); st.internal = true; st.enabled = true; return st;
+      }
+      if (cfg().mode === "internal") throw new Error("chưa mở trang này trong app J2ME (icon “J2ME Perchance”)");
+      if (cfg().mode === "relay") return relayStatus();
+      return execCmd({ type: "status" });
+    },
+    ping: function () { return execCmd({ type: "ping" }); },
+    screenshot: async function () { var r = await execCmd({ type: "screenshot" }); return r && r.dataUrl ? r.dataUrl : r; },
+    tap: function (x, y) { return execCmd({ type: "tap", x: x, y: y }); },
+    swipe: function (x1, y1, x2, y2, durationMs) { return execCmd({ type: "swipe", x1: x1, y1: y1, x2: x2, y2: y2, durationMs: durationMs || 300 }); },
+    key: function (k) { return execCmd({ type: "key", key: String(k) }); },
+    list: function (p) { return execCmd({ type: "list", path: p || "" }); },
+    read: function (p, encoding) { return execCmd({ type: "read", path: p, encoding: encoding || "text" }); },
+    write: function (p, content, encoding) { return execCmd({ type: "write", path: p, content: content, encoding: encoding || "text" }); },
+    delete: function (p) { return execCmd({ type: "delete", path: p }); },
+    launch: function (g) { return execCmd({ type: "launch", game: g }); },
+    stop: function () { return execCmd({ type: "stop" }); },
+    mockState: function () { return mock; }
+  };
+
+  // ---------------------------------------------------------- UI wiring
+  async function refreshShot() {
+    try {
+      var url = await window.J2MEBridge.screenshot();
+      if (typeof url === "string" && url.indexOf("data:") === 0) shotImgEl.src = url;
+    } catch (e) { log("chụp màn hình lỗi: " + e.message); }
+  }
+  async function refreshStatus() {
+    try {
+      var s = await window.J2MEBridge.status();
+      if (s.internal) {
+        $("internalStateEl").textContent = s.enabled ? "ĐANG BẬT" : "đang tắt";
+        statusEl.textContent = s.enabled
+          ? ("Cầu nối nội bộ: BẬT · " + (s.running ? ("đang chạy " + s.runningGame) : "chưa chạy game") + " · games: " + (s.games || []).join(", "))
+          : "Cầu nối nội bộ đang TẮT — bấm “Bật/Tắt cầu nối” ở banner phía trên (hoặc công tắc trong app).";
+      } else if (cfg().mode === "mock") {
+        statusEl.textContent = "Mock: " + (s.running ? ("đang chạy " + s.runningGame) : "chưa chạy game") + " · games: " + (s.games || []).join(", ");
+      } else {
+        statusEl.textContent = s.online ? ("Điện thoại ONLINE · pending " + s.pendingCmds + " · emuDir " + ((s.info || {}).emuDir || "?")) : "Điện thoại offline (chưa heartbeat) — kiểm tra relay/bridge.json trên điện thoại.";
+      }
+      return s;
+    } catch (e) { statusEl.textContent = "Lỗi trạng thái: " + e.message; throw e; }
+  }
+  $("connectBtn").addEventListener("click", async function () {
+    saveCfgLocal();
+    try { await refreshStatus(); await refreshShot(); log("kết nối OK (" + cfg().mode + ")"); }
+    catch (e) { log("kết nối lỗi: " + e.message); }
+  });
+  $("modeSel").addEventListener("change", function () { saveCfgLocal(); refreshStatus().catch(function () {}); refreshShot(); });
+  function syncModeButtons(m) {
+    [["modeMockBtn", "mock"], ["modeInternalBtn", "internal"], ["modeRelayBtn", "relay"]].forEach(function (p) {
+      var el = $(p[0]); if (!el) return;
+      var on = p[1] === m;
+      el.style.outline = on ? "3px solid #22c55e" : "";
+      el.style.background = on ? "#2563eb" : "";
+    });
+  }
+  function setMode(m) {
+    $("modeSel").value = m;
+    syncModeButtons(m);
+    if (m === "relay") $("relayAdvancedEl").open = true;
+    saveCfgLocal();
+    refreshStatus().catch(function () {}); refreshShot();
+  }
+  $("modeMockBtn").addEventListener("click", function () { setMode("mock"); });
+  $("modeInternalBtn").addEventListener("click", function () { setMode("internal"); });
+  $("modeRelayBtn").addEventListener("click", function () { setMode("relay"); });
+  $("internalToggleBtn").addEventListener("click", function () {
+    if (!nativePresent()) return;
+    try {
+      window.J2MEBridgeNative.setEnabled(!window.J2MEBridgeNative.isEnabled());
+      refreshStatus().catch(function () {}); refreshShot();
+    } catch (e) { log("bật/tắt cầu nối lỗi: " + e.message); }
+  });
+  $("shotBtn").addEventListener("click", refreshShot);
+  setInterval(function () { if ($("autoShotChk").checked) refreshShot(); }, 2500);
+  shotImgEl.addEventListener("click", async function (ev) {
+    var r = shotImgEl.getBoundingClientRect();
+    var x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+    try { await window.J2MEBridge.tap(x, y); log("tap " + x.toFixed(2) + "," + y.toFixed(2)); await refreshShot(); await refreshStatus(); }
+    catch (e) { log("tap lỗi: " + e.message); }
+  });
+
+  var KEYPAD = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#", "SOFT_LEFT", "UP", "SOFT_RIGHT", "LEFT", "OK", "RIGHT", "BACK", "DOWN", "MENU"];
+  var keypadEl = $("keypadEl");
+  KEYPAD.forEach(function (k) {
+    var b = document.createElement("button");
+    b.textContent = k === "OK" ? "⭕ OK" : k === "UP" ? "▲" : k === "DOWN" ? "▼" : k === "LEFT" ? "◀" : k === "RIGHT" ? "▶" : k;
+    b.addEventListener("click", async function () {
+      try { await window.J2MEBridge.key(k); log("key " + k); await refreshShot(); await refreshStatus(); }
+      catch (e) { log("key lỗi: " + e.message); }
+    });
+    keypadEl.appendChild(b);
+  });
+
+  $("launchBtn").addEventListener("click", async function () {
+    try { log(JSON.stringify(await window.J2MEBridge.launch($("gameInput").value.trim()))); await refreshShot(); await refreshStatus(); }
+    catch (e) { log("launch lỗi: " + e.message); }
+  });
+  $("stopBtn").addEventListener("click", async function () {
+    try { log(JSON.stringify(await window.J2MEBridge.stop())); await refreshShot(); await refreshStatus(); }
+    catch (e) { log("stop lỗi: " + e.message); }
+  });
+
+  var curPath = "", curDir = "converted";
+  function renderList(res) {
+    curDir = res.path || "";
+    $("pathInput").value = curDir;
+    var ul = $("fileListEl"); ul.textContent = "";
+    if (curDir) {
+      var up = document.createElement("li"); up.textContent = "📁 ..";
+      up.addEventListener("click", function () { doList(curDir.split("/").slice(0, -1).join("/")); });
+      ul.appendChild(up);
+    }
+    (res.entries || []).forEach(function (en) {
+      var li = document.createElement("li");
+      li.textContent = (en.dir ? "📁 " : "📄 ") + en.name + (en.dir ? "/" : "  (" + en.size + " B)");
+      li.addEventListener("click", function () {
+        var p = curDir ? curDir + "/" + en.name : en.name;
+        if (en.dir) doList(p); else loadFile(p);
+      });
+      ul.appendChild(li);
+    });
+    if (!(res.entries || []).length) { var li2 = document.createElement("li"); li2.textContent = "(trống)"; ul.appendChild(li2); }
+  }
+  async function doList(p) {
+    try { renderList(await window.J2MEBridge.list(p)); }
+    catch (e) { log("list lỗi: " + e.message); }
+  }
+  async function loadFile(p) {
+    curPath = p; $("editPathEl").textContent = p;
+    try {
+      var r = await window.J2MEBridge.read(p, $("encSel").value);
+      $("editorEl").value = r.content || "";
+      log("đọc " + p + " (" + (r.encoding || "text") + ", " + r.size + " B)");
+    } catch (e) { log("đọc lỗi: " + e.message); }
+  }
+  $("listBtn").addEventListener("click", function () { doList($("pathInput").value.trim()); });
+  $("loadBtn").addEventListener("click", function () { if (curPath) loadFile(curPath); });
+  $("saveBtn").addEventListener("click", async function () {
+    if (!curPath) { log("chưa chọn file để lưu"); return; }
+    try { log(JSON.stringify(await window.J2MEBridge.write(curPath, $("editorEl").value, $("encSel").value))); }
+    catch (e) { log("lưu lỗi: " + e.message); }
+  });
+  $("deleteBtn").addEventListener("click", async function () {
+    if (!curPath) { log("chưa chọn file để xóa"); return; }
+    try { log(JSON.stringify(await window.J2MEBridge.delete(curPath))); curPath = ""; $("editPathEl").textContent = "(chưa chọn file)"; $("editorEl").value = ""; doList(curDir); }
+    catch (e) { log("xóa lỗi: " + e.message); }
+  });
+
+  // Pairing code for the relay path: copy from here, paste in-app via 📋 Dán mã.
+  function refreshPairCode() {
+    var c = cfg(), el = $("pairCodeInput");
+    if (!el) return;
+    el.value = (c.relay && c.pass) ? ("J2MEBRIDGE1|" + c.relay + "|" + c.room + "|" + c.pass) : "";
+  }
+  $("copyPairBtn").addEventListener("click", async function () {
+    var v = $("pairCodeInput").value;
+    if (!v) { log("chưa có mã — nhập Relay URL + mật khẩu trước"); return; }
+    try { await navigator.clipboard.writeText(v); log("đã copy mã kết nối — dán vào app bằng nút 📋 Dán mã"); }
+    catch (e) { $("pairCodeInput").select(); log("không copy tự động được — hãy tự copy ô mã phía trên"); }
+  });
+  ["relayInput", "roomInput", "passInput"].forEach(function (id) { $(id).addEventListener("input", refreshPairCode); });
+
+  loadCfgLocal();
+  if (nativePresent()) {
+    $("internalBannerEl").hidden = false;
+    try { setMode("internal"); } catch (e) { $("modeSel").value = "internal"; }
+    log("Phát hiện cầu nối nội bộ trong app — mặc định dùng đường nội bộ, không cần relay.");
+  } else {
+    try { syncModeButtons($("modeSel").value); } catch (e) {}
+  }
+  drawMock();
+  refreshPairCode();
+  refreshStatus().catch(function () {});
+  refreshShot();
+  doList("converted");
+  log("Bridge Console sẵn sàng. Mặc định: điện thoại mô phỏng. Chọn Relay thật + nhập URL/mật khẩu để nối điện thoại.");
+})();

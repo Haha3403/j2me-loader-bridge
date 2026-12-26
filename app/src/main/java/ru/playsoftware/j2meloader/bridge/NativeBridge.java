@@ -26,6 +26,10 @@ final class NativeBridge {
     // The owner's Bridge Console generator. If renamed, update + rebuild.
     static final String GEN = "rg4m14ri";
     static final String CONSOLE_URL = "https://perchance.org/" + GEN;
+    // Bundled copy of the console page inside the APK: the in-app screen loads
+    // this, so it never depends on the generator having been saved/published
+    // nor on network for first paint. Same page code as the web version.
+    static final String ASSET_URL = "file:///android_asset/bridge-console.html";
 
     interface Callback { void onEnabledChanged(boolean v); }
 
@@ -39,6 +43,7 @@ final class NativeBridge {
 
     static boolean isAllowedUrl(String u) {
         if (u == null) return false;
+        if (ASSET_URL.equals(u)) return true; // bundled in-APK console page
         try {
             Uri uri = Uri.parse(u);
             String host = uri.getHost();
