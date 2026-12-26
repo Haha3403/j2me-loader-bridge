@@ -28,6 +28,8 @@ public final class WebActivity extends Activity {
                 return !"https".equals(s) && !"http".equals(s);
             }
         });
+        // v18: make download buttons on web pages work inside the app.
+        NativeBridge.attachDownloadHandler(web);
         setContentView(web);
         Taskbar.attach(this, 2);
         web.loadUrl("https://perchance.org/welcome");

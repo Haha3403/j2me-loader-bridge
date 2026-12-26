@@ -1,10 +1,16 @@
 package ru.playsoftware.j2meloader.bridge;
 
 import android.annotation.SuppressLint;
+import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Environment;
+import android.util.Base64;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -13,6 +19,11 @@ import android.widget.Toast;
 import androidx.annotation.RequiresApi;
 
 import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 
 import javax.microedition.shell.MicroActivity;
 import javax.microedition.util.ContextHolder;
@@ -65,6 +76,106 @@ final class NativeBridge {
         }
     }
 
+    // ------------------------------------------------------------ downloads
+    // v18 FIX ("download button does nothing in-app"): a WebView fires NO
+    // download unless a DownloadListener is installed. Attach one to every
+    // in-app WebView: http(s) goes through DownloadManager into the public
+    // Download folder; page-generated blob:/data: downloads are fetched in
+    // the page context, handed back as a data URL, and written to the same
+    // Download folder.
+    static final class DownloadBridge {
+        private final WebView webView;
+        DownloadBridge(WebView webView) { this.webView = webView; }
+
+        @JavascriptInterface
+        public void saveDataUrl(String dataUrl, String fileName) {
+            try {
+                int comma = dataUrl == null ? -1 : dataUrl.indexOf(',');
+                if (comma < 0) return;
+                String header = dataUrl.substring(0, comma);
+                String data = dataUrl.substring(comma + 1);
+                byte[] bytes = header.contains(";base64")
+                        ? Base64.decode(data, Base64.DEFAULT)
+                        : URLDecoder.decode(data, "UTF-8").getBytes(StandardCharsets.UTF_8);
+                writeDownload(webView.getContext(), webView, fileName, bytes);
+            } catch (Throwable t) {
+                toast(webView, "Lưu file lỗi: " + t.getMessage());
+            }
+        }
+    }
+
+    private static void toast(WebView wv, String msg) {
+        try { wv.post(() -> Toast.makeText(wv.getContext(), msg, Toast.LENGTH_LONG).show()); }
+        catch (Throwable ignored) {}
+    }
+
+    private static String safeFileName(String name) {
+        String n = name == null ? "" : name.replaceAll("[/\\\\:*?\"<>|]", "_").trim();
+        return n.isEmpty() ? "download-" + System.currentTimeMillis() : n;
+    }
+
+    private static void writeDownload(Context ctx, WebView wv, String fileName, byte[] bytes) {
+        new Thread(() -> {
+            try {
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (!dir.exists()) dir.mkdirs();
+                String n = safeFileName(fileName);
+                File out = new File(dir, n);
+                try (FileOutputStream fos = new FileOutputStream(out)) { fos.write(bytes); }
+                try { MediaScannerConnection.scanFile(ctx, new String[]{out.getAbsolutePath()}, null, null); }
+                catch (Throwable ignored) {}
+                toast(wv, "Đã lưu vào Download: " + n);
+            } catch (Throwable t) {
+                toast(wv, "Lưu file lỗi: " + t.getMessage());
+            }
+        }, "J2ME-Bridge-DownloadSave").start();
+    }
+
+    static void attachDownloadHandler(WebView wv) {
+        wv.addJavascriptInterface(new DownloadBridge(wv), "J2MEDownload");
+        wv.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            try {
+                Context ctx = wv.getContext();
+                String fileName = safeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype));
+                if (url.startsWith("blob:")) {
+                    String safeUrl = url.replace("\\", "\\\\").replace("'", "\\'");
+                    String safeName = fileName.replace("\\", "\\\\").replace("'", "\\'");
+                    wv.evaluateJavascript("(async()=>{try{const r=await fetch('" + safeUrl
+                            + "');const b=await r.blob();const fr=new FileReader();"
+                            + "fr.onload=()=>{try{window.J2MEDownload.saveDataUrl(fr.result,'" + safeName
+                            + "');}catch(e){}};fr.readAsDataURL(b);}catch(e){}})()", null);
+                    return;
+                }
+                if (url.startsWith("data:")) {
+                    int comma = url.indexOf(',');
+                    if (comma < 0) return;
+                    String header = url.substring(0, comma);
+                    String data = url.substring(comma + 1);
+                    byte[] bytes = header.contains(";base64")
+                            ? Base64.decode(data, Base64.DEFAULT)
+                            : URLDecoder.decode(data, "UTF-8").getBytes(StandardCharsets.UTF_8);
+                    writeDownload(ctx, wv, fileName, bytes);
+                    return;
+                }
+                DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                req.setMimeType(mimetype);
+                req.setTitle(fileName);
+                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName);
+                String cookies = CookieManager.getInstance().getCookie(url);
+                if (cookies != null) req.addRequestHeader("Cookie", cookies);
+                if (userAgent != null) req.addRequestHeader("User-Agent", userAgent);
+                DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
+                if (dm != null) {
+                    dm.enqueue(req);
+                    Toast.makeText(ctx, "Đang tải: " + fileName, Toast.LENGTH_LONG).show();
+                }
+            } catch (Throwable t) {
+                toast(wv, "Tải file lỗi: " + t.getMessage());
+            }
+        });
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     static WebView createConsoleWebView(Context ctx, Callback callback) {
         WebView wv = new WebView(ctx);
@@ -85,6 +196,7 @@ final class NativeBridge {
         wv.getSettings().setSupportMultipleWindows(false);
         NativeBridge bridge = new NativeBridge(wv, callback);
         wv.addJavascriptInterface(bridge, "J2MEBridgeNative");
+        attachDownloadHandler(wv);
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
