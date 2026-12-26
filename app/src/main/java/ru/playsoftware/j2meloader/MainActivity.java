@@ -1,3 +1,4 @@
+
 /*
  * Copyright 2015-2016 Nickolay Savchenko
  * Copyright 2017-2018 Nikita Shakarun
@@ -66,6 +67,12 @@ public class MainActivity extends BaseActivity {
 	public void onCreate(@Nullable Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.activity_main);
+		// BRIDGE PATCH (v12): big Perchance entry button on the game-list screen.
+		View perchanceBtn = findViewById(R.id.perchanceBtn);
+		if (perchanceBtn != null) {
+			perchanceBtn.setOnClickListener(v -> startActivity(new Intent(this,
+					ru.playsoftware.j2meloader.bridge.BridgeConsoleActivity.class)));
+		}
 		if (FileUtils.isExternalStorageLegacy()) {
 			permissionsLauncher.launch(STORAGE_PERMISSIONS);
 		}

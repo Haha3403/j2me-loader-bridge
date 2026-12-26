@@ -30,10 +30,14 @@
   #logEl { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; max-height: 180px; overflow: auto; background: #0d1218; border-radius: 6px; padding: 8px; margin: 0; }
   .small { font-size: 12px; opacity: .8; }
   code { background: #0d1218; padding: 1px 5px; border-radius: 4px; }
+  .connStep { background: #334155; color: #e8eef4; border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 700; }
+  .connStep.done { background: #16a34a; color: #fff; }
+  .connStep.now { background: #d97706; color: #fff; }
+  .connStep.fail { background: #b91c1c; color: #fff; }
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v11</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v12</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
@@ -44,7 +48,7 @@
       <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
       <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
     </div>
-    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v11</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v12</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
   </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -55,7 +59,7 @@
     <div class="small">Mặc định bật khi mở màn hình này từ app. Tắt bằng nút này hoặc công tắc phía trên trong app. Lệnh chỉ đi trong máy, qua đúng trang Perchance này.</div>
   </div>
 
-  <div class="note" id="modeBtnsEl" style="background:#1a2129;border-color:#2c3947">
+  <div class="note" id="modeBtnsEl" hidden style="display:none;background:#1a2129;border-color:#2c3947">
     <div style="font-weight:700;margin-bottom:6px">Bạn đang dùng kiểu nào? (bấm 1 trong 3 ô to này)</div>
     <div class="row" style="margin:0">
       <button type="button" id="modeMockBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">🧪 Giả lập<br><span class="small">chơi thử</span></button>
@@ -68,6 +72,28 @@
     <button type="button" id="heroBtn" style="width:100%;min-height:68px;font-size:21px;font-weight:800;background:#16a34a;border-radius:10px;padding:14px 10px;line-height:1.3">🧪 BẤM ĐỂ CHƠI THỬ NGAY</button>
     <button type="button" id="heroShotBtn" hidden style="width:100%;min-height:60px;font-size:18px;font-weight:800;background:#2050c8;border-radius:10px;padding:12px 10px;margin-top:8px;line-height:1.3">📷 CHỤP MÀN HÌNH GAME NGAY</button>
     <div id="heroHintEl" class="small" style="margin-top:8px;font-size:13px">Bấm nút xanh phía trên là chơi thử game giả lập ngay trong trang này — không cần điện thoại, không cần nhập gì.</div>
+  </div>
+
+  <div id="connCardEl" class="note" style="background:#1a2129;border-color:#2c3947">
+    <div style="font-weight:800;margin-bottom:6px">🔗 CHU TRÌNH KẾT NỐI — trang tự làm hết, bạn không cần bấm hay nhập gì</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      <span class="connStep" data-step="1">1️⃣ Mở trang trong app</span>
+      <span class="connStep" data-step="2">2️⃣ Tự tìm cầu nối trong app</span>
+      <span class="connStep" data-step="3">3️⃣ Bắt tay (ping)</span>
+      <span class="connStep" data-step="4">4️⃣ Đã nối xong</span>
+    </div>
+    <div id="connStateEl" class="small" style="margin-top:6px">Đang kiểm tra…</div>
+    <button id="connRetryBtn" class="secondary" style="margin-top:6px;padding:10px 14px;font-weight:700">🔄 THỬ KẾT NỐI LẠI</button>
+  </div>
+
+  <div id="chatCardEl" class="note" style="background:#1e3a5f;border-color:#3b82f6">
+    <div style="font-weight:800;margin-bottom:4px">💬 NHẮN LỆNH NGAY TRONG APP — bảo nó chụp màn hình / bấm phím / sửa file</div>
+    <div class="small">Gõ rồi bấm Gửi, ví dụ: <code>chụp màn hình</code> · <code>phím 5</code> · <code>lên</code> · <code>mở game DemoGame</code> · <code>dừng</code> · <code>liệt kê file</code> · <code>đọc configs/DemoGame/config.json</code> · <code>ghi data/ghi_chu.txt: xin chào</code>. Việc nó vừa làm sẽ hiện ngay ở thẻ 📋 Việc đang làm bên dưới.</div>
+    <div class="row" style="margin:8px 0 0">
+      <input id="chatInputEl" style="flex:1 1 220px" placeholder="Nhắn lệnh ở đây…">
+      <button id="chatSendBtn" style="padding:12px 18px;font-weight:800">GỬI ➤</button>
+    </div>
+    <div id="chatReplyEl" class="small" style="white-space:pre-wrap;margin-top:6px"></div>
   </div>
 
   <div id="modeGuideEl" class="note" style="background:#14532d;border-color:#22c55e"></div>
@@ -83,7 +109,7 @@
     <div class="keys" id="demoKeysEl" style="max-width:440px;margin-top:8px"></div>
   </div>
 
-  <div class="bar" id="relayBarEl">
+  <div class="bar" id="relayBarEl" hidden style="display:none">
     <label>Chế độ
       <select id="modeSel" hidden>
         <option value="mock" selected>Điện thoại mô phỏng (trong trang)</option>
@@ -105,7 +131,7 @@
     </details>
     <button id="connectBtn" style="font-size:16px;padding:10px 18px">✓ Kết nối / Kiểm tra</button>
   </div>
-  <div class="note" id="pairCardEl" style="background:#3b0764;border-color:#a855f7">
+  <div class="note" id="pairCardEl" hidden style="display:none;background:#3b0764;border-color:#a855f7">
     <div style="font-weight:800;font-size:15px;margin-bottom:4px">📋 MÃ KẾT NỐI ĐIỆN THOẠI — nút Copy mã nằm ngay đây</div>
     <div class="small" style="opacity:.95;margin-bottom:8px">Chỉ cần ở chế độ <b>🌐 Từ xa</b>: <b>1)</b> chọn 🌐 Từ xa → mở ⚙️ Nâng cao → nhập Relay URL + mật khẩu. <b>2)</b> Bấm nút <b>📋 Copy mã kết nối</b> ở đây. <b>3)</b> Sang app, bấm <b>📋 Dán mã</b> ở thanh dưới cùng. Ở chế độ 📱 Trong app thì KHÔNG cần mã này.</div>
     <div class="row" style="margin:0">
@@ -204,7 +230,12 @@
     det.appendChild(sum);
     files.parentNode.insertBefore(det, files);
     det.appendChild(files);
-    det.appendChild(logCard);
+    // v12: the activity log moves UP toward the top ("Việc đang làm") so the
+    // user can watch what the page just did, instead of buried at the bottom.
+    var grid = document.querySelector(".grid");
+    if (grid && grid.parentNode) { grid.parentNode.insertBefore(logCard, grid); logCard.style.marginTop = "12px"; }
+    var lh = logCard.querySelector("h2");
+    if (lh) lh.textContent = "📋 Việc đang làm (Perchance vừa làm gì sẽ hiện ở đây)";
   })();
   $("heroBtn").addEventListener("click", function () {
     var m = $("modeSel").value;
@@ -227,6 +258,116 @@
     await refreshShot();
     var c = $("gameCardEl");
     if (c) c.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+
+  // ---------------------------------------------------------- v12: automatic
+  // connection cycle. The page itself knows how to connect: it detects the
+  // in-app native bridge, pings it, shows each step, retries on its own.
+  // No worker/server involved — the bridge lives in the same app.
+  var connOk = false, connRetryTimer = null;
+  function setConnStep(n, cls) {
+    document.querySelectorAll(".connStep").forEach(function (s) {
+      s.classList.remove("done", "now", "fail");
+      var i = Number(s.getAttribute("data-step"));
+      if (i < n) s.classList.add("done");
+      else if (i === n) s.classList.add(cls || "now");
+    });
+  }
+  async function connectCycle(manual) {
+    var state = $("connStateEl");
+    setConnStep(1, "now");
+    if (state) state.textContent = "Bước 1/4: trang đã mở" + (manual ? " (bạn vừa bấm thử lại)" : "") + "…";
+    await new Promise(function (r) { setTimeout(r, 250); });
+    if (!nativePresent()) {
+      setConnStep(2, "fail"); connOk = false;
+      if (state) state.textContent = "Trang đang mở bằng TRÌNH DUYỆT thường (bản mô phỏng để chơi thử). Muốn nối điện thoại thật: về J2ME-Loader, bấm nút 🌐 MỞ PERCHANCE hoặc nút 🌐 tròn cạnh màn hình game.";
+      log("chu trình kết nối: không có cầu nối trong app (đang ở trình duyệt — bản mô phỏng).");
+      return false;
+    }
+    setConnStep(2, "done"); setConnStep(3, "now");
+    if (state) state.textContent = "Bước 3/4: thấy cầu nối trong app — đang bắt tay (ping)…";
+    try {
+      var st = await window.J2MEBridge.status();
+      setConnStep(4, "done"); connOk = true;
+      if (connRetryTimer) { clearInterval(connRetryTimer); connRetryTimer = null; }
+      if (state) state.textContent = "✅ ĐÃ NỐI — cầu nối trong app đang hoạt động. Game đang chạy: " + (st.runningGame || "(chưa mở game)") + ". Cứ chơi game, quay lại đây bấm nút xanh để về game / chụp màn hình.";
+      log("chu trình kết nối: OK (4/4) — running=" + st.running + " game=" + (st.runningGame || "-"));
+      return true;
+    } catch (e) {
+      setConnStep(4, "fail"); connOk = false;
+      if (state) state.textContent = "❌ Bắt tay thất bại: " + e.message + " — trang sẽ tự thử lại sau 5 giây, hoặc bấm 🔄 THỬ KẾT NỐI LẠI.";
+      log("chu trình kết nối: ping lỗi: " + e.message);
+      if (!connRetryTimer) {
+        connRetryTimer = setInterval(async function () {
+          if (await connectCycle(false)) { clearInterval(connRetryTimer); connRetryTimer = null; }
+        }, 5000);
+      }
+      return false;
+    }
+  }
+  $("connRetryBtn").addEventListener("click", function () { connectCycle(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && nativePresent()) connectCycle(false);
+  });
+
+  // ---------------------------------------------------------- v12: in-page
+  // command chat — type an instruction, the page does it via the in-app
+  // bridge and reports back right here. No AI, no network, no worker.
+  function chatSay(out) { $("chatReplyEl").textContent = out; log(out); }
+  function openMore() { var d = $("moreEl"); if (d) d.open = true; }
+  async function runChatCommand(raw) {
+    var t = String(raw || "").trim(), l = t.toLowerCase();
+    if (!l) return;
+    try {
+      if (l.includes("kết nối")) {
+        var ok = await connectCycle(true);
+        return chatSay(ok ? "✅ Kết nối OK — cầu nối trong app đang chạy." : "❌ Chưa nối được — xem thẻ 🔗 CHU TRÌNH KẾT NỐI phía trên.");
+      }
+      if (l.includes("chụp")) {
+        await refreshShot();
+        var c = $("gameCardEl"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" });
+        return chatSay("📷 Đã chụp màn hình game — xem ảnh ở thẻ 🎮 Game bên dưới.");
+      }
+      if (l.startsWith("đọc ")) {
+        var rp = t.slice(4).trim();
+        var rr = await window.J2MEBridge.read(rp);
+        curPath = rp; $("editPathEl").textContent = rp; $("editorEl").value = rr.content || "";
+        openMore(); var fc = $("filesCardEl"); if (fc) fc.scrollIntoView({ behavior: "smooth", block: "start" });
+        return chatSay("📄 Đã đọc " + rp + " (" + (rr.size || 0) + " byte) — đang mở ở mục sửa file bên dưới.");
+      }
+      if (l.startsWith("ghi ") || l.startsWith("sửa ")) {
+        var m = t.match(/^(?:ghi|sửa)\s+(\S+)\s*:\s*([\s\S]*)$/);
+        if (!m) return chatSay("Chưa đúng cú pháp. Gõ: ghi <đường dẫn file>: <nội dung> — ví dụ: ghi data/ghi_chu.txt: xin chào");
+        var wr = await window.J2MEBridge.write(m[1], m[2]);
+        return chatSay("✏️ Đã ghi file " + wr.path + " (" + wr.size + " byte).");
+      }
+      if (l.includes("liệt kê") || l === "file" || l === "files" || l.startsWith("list")) {
+        doList("converted"); openMore();
+        var f2 = $("filesCardEl"); if (f2) f2.scrollIntoView({ behavior: "smooth", block: "start" });
+        return chatSay("📁 Đã liệt kê thư mục converted/ ở mục sửa file bên dưới (bấm vào tên file để đọc/sửa).");
+      }
+      if (l.startsWith("mở game") || l.startsWith("launch")) {
+        var g = t.replace(/^(mở game|launch)\s+/i, "").trim() || $("gameInput").value.trim();
+        await window.J2MEBridge.launch(g); await refreshShot();
+        return chatSay("🎮 Đã mở game " + g + ". Bấm nút xanh ở đầu trang để về chơi.");
+      }
+      if (l.includes("dừng") || l === "stop") {
+        await window.J2MEBridge.stop();
+        return chatSay("⏹ Đã dừng game.");
+      }
+      var keyMap = { "lên": "UP", "xuống": "DOWN", "trái": "LEFT", "phải": "RIGHT", "ok": "OK", "back": "BACK", "menu": "MENU" };
+      var km = l.match(/^(?:phím|bấm)\s+(.+)$/);
+      var keyArg = km ? km[1].trim() : (keyMap[l] || null);
+      if (keyArg) {
+        await window.J2MEBridge.key(keyArg.toUpperCase()); await refreshShot();
+        return chatSay("⌨ Đã bấm phím " + keyArg.toUpperCase() + " trong game.");
+      }
+      return chatSay("Chưa hiểu lệnh này. Thử: chụp màn hình · phím 5 · lên · mở game <tên game> · dừng · liệt kê file · đọc <đường dẫn> · ghi <đường dẫn>: <nội dung>");
+    } catch (e) { return chatSay("Lỗi: " + e.message); }
+  }
+  $("chatSendBtn").addEventListener("click", function () { runChatCommand($("chatInputEl").value); $("chatInputEl").value = ""; });
+  $("chatInputEl").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); $("chatSendBtn").click(); }
   });
   function log(msg) {
     var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
@@ -745,6 +886,7 @@
   refreshStatus().catch(function () {});
   refreshShot();
   doList("converted");
+  connectCycle(false);
   log("Bridge Console sẵn sàng. Mặc định: điện thoại mô phỏng. Chọn Relay thật + nhập URL/mật khẩu để nối điện thoại.");
 })();
 </script>

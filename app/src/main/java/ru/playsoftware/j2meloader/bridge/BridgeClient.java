@@ -142,10 +142,22 @@ public final class BridgeClient {
         Thread t = new Thread(BridgeClient::loop, "J2ME-Bridge");
         t.setDaemon(true);
         t.start();
-        // NOTE: no in-game floating button (removed): it blocked the view and
-        // embedding a WebView in the game window was fragile. The console
-        // screen is entered via the "J2ME Perchance" launcher icon instead,
-        // and its always-visible bottom taskbar switches back to the game.
+        // v12: keep the slim globe tab attached to the current game screen,
+        // so Game <-> Perchance switching works from inside a running game
+        // (previously there was NO visible way back from a running game).
+        Thread w = new Thread(() -> {
+            while (true) {
+                try {
+                    Activity a = ContextHolder.getActivity();
+                    if (a != null) BridgeOverlay.attach(a);
+                    Thread.sleep(900);
+                } catch (Throwable ignored) {
+                    try { Thread.sleep(1500); } catch (Throwable ignored2) {}
+                }
+            }
+        }, "J2ME-Bridge-Overlay");
+        w.setDaemon(true);
+        w.start();
         Log.i(TAG, "started (waiting for bridge.json)");
     }
 

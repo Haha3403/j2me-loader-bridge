@@ -1,3 +1,4 @@
+
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/drawer_layout"
@@ -6,9 +7,22 @@
     android:orientation="vertical"
     tools:context="ru.playsoftware.j2meloader.MainActivity">
 
+    <!-- BRIDGE PATCH (v12): one big entry button to the in-app Perchance
+         screen — the button users could not find before. -->
+    <Button
+        android:id="@+id/perchanceBtn"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:background="#2050C8"
+        android:text="🌐 MỞ PERCHANCE — ĐIỀU KHIỂN GAME"
+        android:textColor="#FFFFFF"
+        android:textSize="17sp"
+        android:textStyle="bold" />
+
     <FrameLayout
         android:id="@+id/container"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
 </LinearLayout>
