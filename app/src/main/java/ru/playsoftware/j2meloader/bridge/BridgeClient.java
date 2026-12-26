@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.PixelCopy;
+import android.view.PixelCopy;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
