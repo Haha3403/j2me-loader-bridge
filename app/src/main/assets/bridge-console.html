@@ -954,3 +954,24 @@
   log("Bridge Console sẵn sàng. Mặc định: điện thoại mô phỏng. Chọn Relay thật + nhập URL/mật khẩu để nối điện thoại.");
 })();
 </script>
+<script>
+/* Che do de dung: chi hien khung chat va man hinh game */
+(function(){
+var chat=document.getElementById("chatCardEl"),game=document.getElementById("gameCardEl");
+var input=document.getElementById("chatInputEl"),send=document.getElementById("chatSendBtn");
+if(!chat||!game||!input||!send)return;
+var st=document.createElement("style");st.textContent=".an{display:none!important}";document.head.appendChild(st);
+var extra=[];
+(function walk(el){[].forEach.call(el.children,function(c){
+if(c===chat||c===game||c.tagName==="SCRIPT"||c.tagName==="STYLE")return;
+if(c.contains(chat)||c.contains(game))walk(c);else extra.push(c);});})(document.body);
+function btn(label,fn){var b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="margin:8px 8px 0 0;padding:12px 14px;font-weight:700";b.onclick=fn;return b;}
+var bar=document.createElement("div");
+["chụp màn hình","phím 5","lên"].forEach(function(t){bar.appendChild(btn(t,function(){input.value=t;send.click();}));});
+var simple=true;
+var more=btn("Hiện thêm công cụ",function(){simple=!simple;apply();});
+bar.appendChild(more);chat.appendChild(bar);
+function apply(){extra.forEach(function(e){e.classList.toggle("an",simple);});more.textContent=simple?"Hiện thêm công cụ":"Thu gọn";}
+apply();
+})();
+</script>

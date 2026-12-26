@@ -68,11 +68,12 @@ public class MainActivity extends BaseActivity {
 	public void onCreate(@Nullable Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.activity_main);
+		ru.playsoftware.j2meloader.bridge.Taskbar.attach(this, 0);
 		// BRIDGE PATCH (v12): big Perchance entry button on the game-list screen.
 		View perchanceBtn = findViewById(R.id.perchanceBtn);
 		if (perchanceBtn != null) {
 			perchanceBtn.setOnClickListener(v -> startActivity(new Intent(this,
-					ru.playsoftware.j2meloader.bridge.BridgeConsoleActivity.class)));
+					ru.playsoftware.j2meloader.bridge.WebActivity.class)));
 		}
 		if (FileUtils.isExternalStorageLegacy()) {
 			permissionsLauncher.launch(STORAGE_PERMISSIONS);

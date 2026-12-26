@@ -96,21 +96,14 @@ public final class BridgeConsoleActivity extends Activity {
         bar.addView(back);
         bar.addView(toggle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(own);
+        Button paste = new Button(this);
+        paste.setText("Dán mã");
+        paste.setOnClickListener(v -> pastePairCode());
+        bar.addView(paste);
         bar.addView(reload);
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // v7: permanent plain-text menu hint strip, readable even if any
-        // button rendering goes wrong on the user's phone.
-        android.widget.TextView menuHint = new android.widget.TextView(this);
-        menuHint.setText("☰ MENU: 🎮 Game = thanh cuối màn hình · 🌐 = ở lại trang này · ⌨ Phím · 📋 Dán mã");
-        menuHint.setTextColor(android.graphics.Color.WHITE);
-        menuHint.setTextSize(13);
-        menuHint.setTypeface(null, android.graphics.Typeface.BOLD);
-        menuHint.setBackgroundColor(android.graphics.Color.parseColor("#7C3AED"));
-        menuHint.setPadding(dp(8), dp(6), dp(8), dp(6));
-        root.addView(menuHint, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         webView = NativeBridge.createConsoleWebView(this,
                 v -> runOnUiThread(() -> toggle.setChecked(v)));
@@ -122,9 +115,8 @@ public final class BridgeConsoleActivity extends Activity {
         root.addView(keysStrip, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        root.addView(buildTaskbar(), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(72)));
         setContentView(root);
+        Taskbar.attach(this, 3);
 
         // Opening this screen (launcher icon or in-game P button) IS the
         // user's opt-in: internal bridge on by default, switchable above.

@@ -136,6 +136,8 @@ public class MicroActivity extends AppCompatActivity {
 		binding = ActivityMicroBinding.inflate(getLayoutInflater());
 		View view = binding.getRoot();
 		setContentView(view);
+		ru.playsoftware.j2meloader.bridge.Taskbar.attach(this, 1);
+		ru.playsoftware.j2meloader.bridge.Taskbar.noteGame(this);
 		setSupportActionBar(binding.toolbar);
 
 		actionBarEnabled = sp.getBoolean(PREF_TOOLBAR, false);
