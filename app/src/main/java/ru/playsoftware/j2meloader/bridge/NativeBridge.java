@@ -70,6 +70,10 @@ final class NativeBridge {
         WebView wv = new WebView(ctx);
         wv.getSettings().setJavaScriptEnabled(true);
         wv.getSettings().setDomStorageEnabled(true);
+        // v13: never serve a cached copy of the console page — after an APK
+        // update the WebView must show the NEW bundled page (users reported
+        // old pages with no chat/connection cards after updating the APK).
+        wv.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         // v7 FIX: the bundled console page IS a file:///android_asset/ URL, so
         // file access must stay ON for it to load at all (v6 had this off,
         // which could leave a blank screen = "no menu anywhere"). Content

@@ -37,7 +37,7 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v12</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v13</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
@@ -48,7 +48,7 @@
       <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
       <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
     </div>
-    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v12</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v13</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
   </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -237,6 +237,12 @@
     var lh = logCard.querySelector("h2");
     if (lh) lh.textContent = "📋 Việc đang làm (Perchance vừa làm gì sẽ hiện ở đây)";
   })();
+  // v13: chat box goes ABOVE the connection card — it was below it and
+  // users could not find it ("không hiện khung chat").
+  (function liftChat() {
+    var chat = $("chatCardEl"), conn = $("connCardEl");
+    if (chat && conn && conn.parentNode) conn.parentNode.insertBefore(chat, conn);
+  })();
   $("heroBtn").addEventListener("click", function () {
     var m = $("modeSel").value;
     if (m === "mock") {
@@ -286,6 +292,15 @@
     }
     setConnStep(2, "done"); setConnStep(3, "now");
     if (state) state.textContent = "Bước 3/4: thấy cầu nối trong app — đang bắt tay (ping)…";
+    // v13: a previous session may have left the internal toggle OFF — the
+    // cycle then re-enables it itself instead of telling the user to hunt
+    // for a switch ("báo bật kết nối mà mình kết nối rồi").
+    try {
+      if (window.J2MEBridgeNative && !window.J2MEBridgeNative.isEnabled()) {
+        window.J2MEBridgeNative.setEnabled(true);
+        log("chu trình kết nối: cầu nối đang tắt — tự bật lại.");
+      }
+    } catch (e) {}
     try {
       var st = await window.J2MEBridge.status();
       setConnStep(4, "done"); connOk = true;
