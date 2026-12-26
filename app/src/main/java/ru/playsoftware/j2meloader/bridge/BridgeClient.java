@@ -67,6 +67,11 @@ public final class BridgeClient {
             "converted", "configs", "data", "fs", "templates", "shaders", "soundbanks", "dex_opt"));
 
     private static volatile boolean started = false;
+    // v17: the relay station now lives on Cloudflare (bridge-relay/cloudflare/).
+    // Only the public URL is baked into the APK; room+pass are generated on
+    // this phone at first start and stored only in bridge.json (never in source).
+    private static final String BAKED_RELAY_URL = "https://j2me-bridge-relay.quiz8362.workers.dev";
+    private static volatile boolean bakedRelayDone = false;
     private static volatile Cfg cfg;
     private static volatile long cfgMtime = -1;
     private static Context appCtx;
@@ -174,11 +179,33 @@ public final class BridgeClient {
         }
     }
 
+    /**
+     * v17: first-run relay setup. If the user has no bridge.json yet, mint a
+     * room+pass on this device pointing at the baked Cloudflare relay and save
+     * bridge.json through the normal path. The user never types a relay URL;
+     * the code can be read back any time via the "Mã máy" (own pair code) UI.
+     * Retried from the poll loop until it succeeds (storage may not be ready
+     * yet during Application.onCreate on a fresh install).
+     */
+    private static synchronized void ensureBakedRelayConfig() {
+        if (bakedRelayDone) return;
+        try {
+            if (ensureCfg() != null) { bakedRelayDone = true; return; }
+            String room = "j2me-" + randomToken(8).toLowerCase();
+            String pass = randomToken(16);
+            if (saveBridgeConfig(BAKED_RELAY_URL, room, pass)) {
+                bakedRelayDone = true;
+                Log.i(TAG, "relay config created on device (room=" + room + ")");
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static synchronized void start(Context ctx) {
         if (started) return;
         started = true;
         appCtx = ctx.getApplicationContext();
         migrateInternalToggle();
+        ensureBakedRelayConfig();
         Thread t = new Thread(BridgeClient::loop, "J2ME-Bridge");
         t.setDaemon(true);
         t.start();
@@ -271,7 +298,7 @@ public final class BridgeClient {
         while (true) {
             try {
                 Cfg c = ensureCfg();
-                if (c == null) { Thread.sleep(15_000); continue; }
+                if (c == null) { ensureBakedRelayConfig(); Thread.sleep(15_000); continue; }
                 heartbeat(c);
                 JSONObject resp = http(c, "GET",
                         "/poll?room=" + URLEncoder.encode(c.room, "UTF-8") + "&wait=25", null, 40_000);
