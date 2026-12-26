@@ -15,6 +15,39 @@ const CORS = {
 };
 
 const RESULT_TTL_MS = 5 * 60 * 1000;
+
+// GET /help -> this JSON guide (unauthenticated; contains no secrets).
+// Any page/session can fetch it to learn the protocol without probing.
+const HELP = {
+  name: "J2ME Bridge Relay",
+  version: 1,
+  how: "Phone binds a room on its first POST /heartbeat {room, pass} (pass >= 8 chars, then locked to it). Page sends commands; the phone long-polls GET /poll, executes, and posts to POST /result. Pair code format: J2MEBRIDGE1|<relayUrl>|<room>|<pass>",
+  auth: "Send the pass as header X-Bridge-Pass (preferred), or body.pass, or ?pass=. Wrong pass -> 403. Unbound room -> 409.",
+  endpoints: {
+    "POST /heartbeat": "body {room, pass, info} -> {ok:true}; first call binds the room pass",
+    "GET /poll?room=&wait=25": "long-poll, wait max 30s -> {cmd:{id,type,...}|null}",
+    "POST /cmd": "body {room, cmd:{id?,type,...}} + pass -> {id}",
+    "POST /result": "body {room, id, ok, result?, error?} -> {ok:true}",
+    "GET /result?room=&id=": "-> {pending:true} or {pending:false, ok, result, error}",
+    "GET /status?room=": "-> {online, lastSeen, info, pendingCmds}",
+    "GET /help": "this JSON guide",
+  },
+  commands: [
+    { type: "ping", desc: "alias of status", fields: {}, result: "statusInfo" },
+    { type: "status", desc: "phone + running game info", fields: {}, result: "{emuDir, running, runningGame, games[], sdk}" },
+    { type: "screenshot", desc: "capture the running game screen", fields: { quality: "optional 10-95, default 80" }, result: "{mime, dataBase64, dataUrl} - show dataUrl directly as an image" },
+    { type: "tap", desc: "tap on the game screen", fields: { x: "0..1 fraction of width, or px", y: "0..1 fraction of height, or px" }, result: "{tapped:true}" },
+    { type: "swipe", desc: "swipe gesture on the game screen", fields: { x1: "start x", y1: "start y", x2: "end x", y2: "end y", durationMs: "optional 50-3000" }, result: "{swiped:true}" },
+    { type: "key", desc: "send a keypad key to the game", fields: { key: "UP DOWN LEFT RIGHT OK SELECT FIRE ENTER BACK MENU VOL_UP VOL_DOWN CLEAR DEL SOFT_LEFT SOFT_RIGHT or 0-9 * #" }, result: "{key, keycode}" },
+    { type: "list", desc: "list files in the emulator dir", fields: { path: "optional, default root" }, result: "{path, entries:[{name, dir, size, modified}]}" },
+    { type: "read", desc: "read a file inside the emulator dir", fields: { path: "required", encoding: "text (default) or base64" }, result: "{path, size, encoding, content}" },
+    { type: "write", desc: "write a file (whitelist dirs only; running game's dex is locked)", fields: { path: "required", content: "required", encoding: "text (default) or base64" }, result: "{path, size}" },
+    { type: "delete", desc: "delete a file (whitelist dirs only)", fields: { path: "required" }, result: "{path, deleted}" },
+    { type: "launch", desc: "launch a converted game", fields: { game: "folder name under converted/" }, result: "{launched}" },
+    { type: "stop", desc: "stop the running game", fields: {}, result: "{stopped:true}" },
+  ],
+  errors: "Unknown command type -> ok:false, error 'unknown cmd type: X'.",
+};
 const FAIL_LIMIT = 10, FAIL_WINDOW_MS = 60_000, FAIL_BLOCK_MS = 60_000;
 const MAX_BODY = 24 * 1024 * 1024;
 
@@ -89,6 +122,7 @@ export class RelayDO {
     const ip = request.headers.get("CF-Connecting-IP") || "";
     try {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+      if (route === "/help" && request.method === "GET") return this.json(HELP);
       if (route === "/" && request.method === "GET") {
         return new Response(
           "J2ME Bridge Relay OK (Cloudflare). Phone long-polls /poll; Perchance page calls /cmd, /status, /result.\n",
