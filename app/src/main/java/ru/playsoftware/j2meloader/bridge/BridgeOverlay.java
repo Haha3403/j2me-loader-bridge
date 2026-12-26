@@ -1,82 +1,64 @@
 package ru.playsoftware.j2meloader.bridge;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Looper;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
 /**
- * In-game floating "P" button + slide-over Perchance panel.
+ * In-game floating "P" button.
  *
  * A watcher thread in BridgeClient calls attach() whenever a MicroActivity
- * is current. The button sits on the right edge of the game window (next to
- * the virtual-keyboard area); tapping it opens/closes a WebView panel (right
- * half of the screen) showing the same Bridge Console page. The panel uses
- * NativeBridge, so commands obey exactly the same rules as the full-screen
- * console: allowed page only, user toggle, sandbox + whitelist + dex lock.
- * The game keeps running underneath; hiding the panel pauses the WebView.
+ * is current. The button sits on the right edge of the game window; tapping
+ * it opens BridgeConsoleActivity (the full Perchance browser screen) ABOVE
+ * the game — deliberately NOT a WebView inside the game window: embedding a
+ * WebView in the game's window proved fragile/heavy (frozen UI), while a
+ * plain activity switch is instant and the console screen's bottom taskbar
+ * switches straight back to the game. Same NativeBridge rules inside.
  */
 final class BridgeOverlay {
     private static final String BTN_TAG = "j2me_perchance_btn";
-    private static final String PANEL_TAG = "j2me_perchance_panel";
+    private static volatile Activity attachedTo;
 
     private BridgeOverlay() {}
 
     static void attach(Activity act) {
         if (act == null) return;
+        if (attachedTo == act && !act.isFinishing()) return; // cheap watcher short-circuit
         if (Looper.myLooper() != Looper.getMainLooper()) {
             BridgeClient.MAIN.post(() -> attach(act));
             return;
         }
         ViewGroup decor = (ViewGroup) act.getWindow().getDecorView();
-        if (decor == null || decor.findViewWithTag(BTN_TAG) != null) return;
+        if (decor == null) return;
+        if (decor.findViewWithTag(BTN_TAG) != null) { attachedTo = act; return; }
 
         Button btn = new Button(act);
         btn.setTag(BTN_TAG);
         btn.setText("P");
-        btn.setTextSize(13);
+        btn.setTextSize(16);
         btn.setTextColor(Color.WHITE);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.argb(170, 0, 0, 0));
-        bg.setStroke(2, Color.argb(200, 255, 255, 255));
+        bg.setColor(Color.argb(235, 37, 99, 235)); // solid blue: findable at a glance
+        bg.setStroke(2, Color.argb(255, 255, 255, 255));
         btn.setBackground(bg);
-        btn.setContentDescription("Perchance bridge: mở/thu trang điều khiển");
-        btn.setOnClickListener(v -> toggle(act));
-        int size = dp(act, 52);
+        btn.setContentDescription("Mở trang Perchance điều khiển game");
+        btn.setOnClickListener(v -> {
+            Intent i = new Intent(act, BridgeConsoleActivity.class);
+            act.startActivity(i);
+        });
+        int size = dp(act, 60);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size);
         lp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        lp.rightMargin = dp(act, 6);
+        lp.rightMargin = dp(act, 8);
         decor.addView(btn, lp);
-    }
-
-    private static void toggle(Activity act) {
-        FrameLayout decor = (FrameLayout) act.getWindow().getDecorView();
-        View panel = decor.findViewWithTag(PANEL_TAG);
-        Button btn = (Button) decor.findViewWithTag(BTN_TAG);
-        if (panel == null) {
-            WebView wv = NativeBridge.createConsoleWebView(act, null);
-            wv.setTag(PANEL_TAG);
-            int w = Math.max(dp(act, 300), decor.getWidth() / 2);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                    w, ViewGroup.LayoutParams.MATCH_PARENT);
-            lp.gravity = Gravity.END;
-            decor.addView(wv, lp);
-            wv.loadUrl(NativeBridge.CONSOLE_URL);
-            panel = wv;
-        }
-        boolean opening = panel.getVisibility() != View.VISIBLE;
-        panel.setVisibility(opening ? View.VISIBLE : View.GONE);
-        if (panel instanceof WebView) {
-            if (opening) ((WebView) panel).onResume(); else ((WebView) panel).onPause();
-        }
-        if (opening && btn != null) btn.bringToFront();
+        attachedTo = act;
     }
 
     private static int dp(Activity act, int v) {

@@ -101,6 +101,40 @@ public final class BridgeClient {
         Log.i(TAG, "internal bridge " + (v ? "ENABLED" : "DISABLED"));
     }
 
+    /**
+     * Pairing-code target: write bridge.json (relay path) without file-manager
+     * spelunking. Called by BridgeConsoleActivity after the user pastes a
+     * J2MEBRIDGE1|relay|room|pass code copied from the Perchance page.
+     * The poll loop notices the mtime change and connects within seconds.
+     */
+    static synchronized boolean saveBridgeConfig(String relay, String room, String pass) {
+        try {
+            if (relay == null || room == null || pass == null) return false;
+            relay = relay.trim();
+            while (relay.endsWith("/")) relay = relay.substring(0, relay.length() - 1);
+            room = room.trim();
+            if (!(relay.startsWith("http://") || relay.startsWith("https://"))
+                    || room.isEmpty() || pass.length() < 8) return false;
+            JSONObject j = new JSONObject();
+            j.put("relay", relay);
+            j.put("room", room);
+            j.put("pass", pass);
+            File dir = emulatorDir();
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, "bridge.json");
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(j.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            cfg = null;
+            cfgMtime = -1;
+            Log.i(TAG, "bridge.json saved via pairing code: room=" + room + " relay=" + relay);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "saveBridgeConfig failed: " + e.getMessage());
+            return false;
+        }
+    }
+
     public static synchronized void start(Context ctx) {
         if (started) return;
         started = true;
@@ -117,7 +151,7 @@ public final class BridgeClient {
                     MicroActivity act = ContextHolder.getActivity();
                     if (act != null) BridgeOverlay.attach(act);
                 } catch (Throwable ignored) {}
-                try { Thread.sleep(1200); } catch (InterruptedException e) { return; }
+                try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
             }
         }, "J2ME-Bridge-Overlay");
         watcher.setDaemon(true);
