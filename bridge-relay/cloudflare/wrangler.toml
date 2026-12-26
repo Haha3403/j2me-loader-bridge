@@ -10,4 +10,4 @@ bindings = [
 
 [[migrations]]
 tag = "v1"
-new_classes = ["RelayDO"]
+new_sqlite_classes = ["RelayDO"]
