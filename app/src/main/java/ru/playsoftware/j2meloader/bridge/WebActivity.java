@@ -34,6 +34,26 @@ public final class WebActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        // v16: a background WebView keeps rendering/timers and eats memory;
+        // pause it so the game process stays light.
+        if (web != null) {
+            web.onPause();
+            web.pauseTimers();
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (web != null) {
+            web.resumeTimers();
+            web.onResume();
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
         else super.onBackPressed();

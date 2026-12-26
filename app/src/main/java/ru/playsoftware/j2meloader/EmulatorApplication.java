@@ -24,6 +24,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.webkit.WebView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatDelegate;
@@ -65,6 +66,19 @@ public class EmulatorApplication extends Application {
 		super.attachBaseContext(base);
 		instance = this;
 
+		// BRIDGE PATCH v16 (crash when tapping Web): this app uses WebView in
+		// TWO processes -- main (WebActivity) and :midlet (BridgeConsoleActivity).
+		// Android forbids two processes sharing one WebView data directory:
+		// every non-main process must set its OWN suffix exactly once, before
+		// its first WebView is created. attachBaseContext is the earliest point.
+		try {
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+					&& !getPackageName().equals(getProcessName())) {
+				WebView.setDataDirectorySuffix("midlet");
+			}
+		} catch (Throwable ignored) {
+		}
+
 		ACRA.init(this, new CoreConfigurationBuilder()
 				.withBuildConfigClass(BuildConfig.class)
 				.withParallel(false)
@@ -83,7 +97,16 @@ public class EmulatorApplication extends Application {
 		sp.registerOnSharedPreferenceChangeListener(themeListener);
 		setNightMode(sp.getString(Constants.PREF_THEME, null));
 		AppCompatDelegate.setCompatVectorFromResourcesEnabled(true);
-		// BRIDGE PATCH (one line): remote-control client; inert without bridge.json.
+		// BRIDGE PATCH v16: BridgeClient.start() moved to onCreate() below --
+		// starting in attachBaseContext was too early (app context/prefs not
+		// fully ready, and the toggle then failed to persist).
+	}
+
+	// BRIDGE PATCH v16: start the bridge here (onCreate runs in every process
+	// before any activity) instead of attachBaseContext. Inert without bridge.json.
+	@Override
+	public void onCreate() {
+		super.onCreate();
 		ru.playsoftware.j2meloader.bridge.BridgeClient.start(this);
 	}
 

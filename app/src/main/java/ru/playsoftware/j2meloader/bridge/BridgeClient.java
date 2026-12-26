@@ -88,16 +88,55 @@ public final class BridgeClient {
     // additionally refuses to run unless the WebView is showing the owner's
     // Perchance generator page (see BridgeConsoleActivity.isAllowedUrl).
 
+    // v16 FIX (toggle shows OFF after restart / screens disagree):
+    // SharedPreferences.apply() writes asynchronously and EACH process
+    // (main vs :midlet) keeps its own in-memory cache, so a toggle written
+    // in one process is invisible in the other and is lost if that process
+    // dies before the queued disk write. The toggle now lives in a tiny
+    // flag FILE in filesDir: every process stats the same file, writes are
+    // synchronous. The legacy pref is still mirrored (commit) for old builds.
+    private static File internalFlag(boolean initMarker) {
+        if (appCtx == null) return null;
+        return new File(appCtx.getFilesDir(), initMarker ? "bridge-internal.init" : "bridge-internal.on");
+    }
+
+    private static void touchFlag(File f, boolean on) {
+        try {
+            if (on) {
+                FileOutputStream out = new FileOutputStream(f);
+                out.getFD().sync();
+                out.close();
+            } else {
+                f.delete();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /** One-time migration from the legacy SharedPreferences toggle. */
+    private static synchronized void migrateInternalToggle() {
+        try {
+            File marker = internalFlag(true);
+            if (marker == null || marker.exists()) return;
+            boolean legacy = appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+                    .getBoolean("internal_enabled", false);
+            File onFlag = internalFlag(false);
+            if (legacy && onFlag != null) touchFlag(onFlag, true);
+            touchFlag(marker, true);
+        } catch (Throwable ignored) {}
+    }
+
     static synchronized boolean isInternalEnabled() {
-        if (appCtx == null) return false;
-        return appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
-                .getBoolean("internal_enabled", false);
+        File f = internalFlag(false);
+        return f != null && f.exists();
     }
 
     static synchronized void setInternalEnabled(boolean v) {
-        if (appCtx == null) return;
-        appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
-                .edit().putBoolean("internal_enabled", v).apply();
+        File f = internalFlag(false);
+        if (f != null) touchFlag(f, v);
+        if (appCtx != null) {
+            appCtx.getSharedPreferences("bridge", Context.MODE_PRIVATE)
+                    .edit().putBoolean("internal_enabled", v).commit();
+        }
         Log.i(TAG, "internal bridge " + (v ? "ENABLED" : "DISABLED"));
     }
 
@@ -139,6 +178,7 @@ public final class BridgeClient {
         if (started) return;
         started = true;
         appCtx = ctx.getApplicationContext();
+        migrateInternalToggle();
         Thread t = new Thread(BridgeClient::loop, "J2ME-Bridge");
         t.setDaemon(true);
         t.start();

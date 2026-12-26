@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Process;
 import android.view.Gravity;
 import android.view.View;
@@ -39,7 +40,9 @@ public final class Taskbar {
             final int target = i;
             Button b = new Button(act);
             b.setText(LABELS[i]);
-            b.setAllCaps(false);
+            // v16: setAllCaps exists only on API 29+; calling it crashes the
+            // screen (incl. the game) instantly on older Android.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) b.setAllCaps(false);
             b.setTextColor(Color.WHITE);
             b.setBackgroundColor(i == current ? Color.parseColor("#2050C8") : Color.TRANSPARENT);
             b.setOnClickListener(v -> { if (target != current) open(act, target); });
@@ -52,7 +55,9 @@ public final class Taskbar {
             for (int i = 0; i < content.getChildCount(); i++) {
                 View child = content.getChildAt(i);
                 if (child == bar) continue;
-                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+                ViewGroup.LayoutParams raw = child.getLayoutParams();
+                if (!(raw instanceof ViewGroup.MarginLayoutParams)) continue;
+                ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) raw;
                 if (lp.bottomMargin != bar.getHeight()) {
                     lp.bottomMargin = bar.getHeight();
                     child.setLayoutParams(lp);
@@ -64,7 +69,12 @@ public final class Taskbar {
     public static void noteGame(Activity game) {
         String uri = String.valueOf(game.getIntent().getData());
         String name = game.getIntent().getStringExtra("midletName");
-        String text = Process.myPid() + "\n" + uri + (name == null ? "" : "\n" + name);
+        // v16: also remember the start arguments (Config.startApp passes them
+        // as "startArguments") so reopening the game from the taskbar is
+        // identical to launching it from the list.
+        String args = game.getIntent().getStringExtra("startArguments");
+        String text = Process.myPid() + "\n" + uri + "\n" + (name == null ? "" : name)
+                + "\n" + (args == null ? "" : args);
         try (FileOutputStream out = new FileOutputStream(new File(game.getCacheDir(), "running-game"))) {
             out.write(text.getBytes("UTF-8"));
         } catch (IOException ignored) {
@@ -75,11 +85,11 @@ public final class Taskbar {
     private static String[] gameNote(Activity act) {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
                 new FileInputStream(new File(act.getCacheDir(), "running-game")), "UTF-8"))) {
-            String pid = in.readLine(), uri = in.readLine(), name = in.readLine();
+            String pid = in.readLine(), uri = in.readLine(), name = in.readLine(), args = in.readLine();
             ActivityManager am = (ActivityManager) act.getSystemService(Context.ACTIVITY_SERVICE);
             for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
                 if (String.valueOf(p.pid).equals(pid) && uri != null) {
-                    return name == null ? new String[]{pid, uri} : new String[]{pid, uri, name};
+                    return new String[]{pid, uri, name == null ? "" : name, args == null ? "" : args};
                 }
             }
         } catch (IOException ignored) {
@@ -98,7 +108,8 @@ public final class Taskbar {
             }
             i = new Intent(act, MicroActivity.class);
             if (note.length > 1) i.setData(Uri.parse(note[1]));
-            if (note.length > 2) i.putExtra("midletName", note[2]);
+            if (note.length > 2 && note[2] != null && !note[2].isEmpty()) i.putExtra("midletName", note[2]);
+            if (note.length > 3 && note[3] != null && !note[3].isEmpty()) i.putExtra("startArguments", note[3]);
         } else {
             Class<?> c = target == 0 ? ru.playsoftware.j2meloader.MainActivity.class
                     : target == 2 ? WebActivity.class : BridgeConsoleActivity.class;

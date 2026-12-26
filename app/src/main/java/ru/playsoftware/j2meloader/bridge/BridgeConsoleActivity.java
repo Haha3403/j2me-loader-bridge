@@ -263,6 +263,21 @@ public final class BridgeConsoleActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        // v16: this screen lives in the :midlet process WITH the game. When
+        // the game comes front, pause the WebView so its JS/rendering does
+        // not compete with game loading.
+        if (webView != null) webView.onPause();
+        super.onPause();
+    }
+
+    @Override
     protected void onDestroy() {
         if (webView != null) {
             webView.removeJavascriptInterface("J2MEBridgeNative");
