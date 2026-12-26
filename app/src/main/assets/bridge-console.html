@@ -33,7 +33,7 @@
 </style>
 
 <div class="wrap">
-  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v10</span></h1>
+  <h1>🎮 J2ME Bridge Console <span style="font-size:13px;background:#2563eb;border-radius:999px;padding:2px 10px;vertical-align:middle">v11</span></h1>
   <div class="sub">Chạm vào ảnh chụp = chạm vào game · Bấm phím bên dưới = bấm trong game · Sửa file ở mục File bên dưới.</div>
 
   <div id="mainMenuEl" style="position:sticky;top:0;z-index:9;background:#2050c8;border-radius:10px;padding:8px;margin-bottom:10px">
@@ -44,7 +44,7 @@
       <button type="button" class="menuJumpBtn" data-target="filesCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#7c3aed">📁 File</button>
       <button type="button" class="menuJumpBtn" data-target="logCardEl" style="flex:1 1 90px;padding:13px 6px;font-size:15px;font-weight:700;background:#334155">📋 Log</button>
     </div>
-    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v10</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
+    <div class="small" style="color:#dbeafe;margin-top:6px">Nếu đầu trang KHÔNG hiện nhãn <b>v11</b> và thanh MENU xanh này (ví dụ thấy chữ “Minimal Example”) là bạn đang mở nhầm trang cũ — hãy về màn hình chính điện thoại, mở icon <b>J2ME Perchance</b>.</div>
   </div>
 
   <div class="note">🔒 Quyền riêng tư: mật khẩu và mọi lệnh/file bạn gửi ở đây chỉ đi tới <b>Relay URL bạn nhập</b> (máy của bạn/điện thoại của bạn qua Cloudflare Tunnel), không gửi đi nơi nào khác. Đừng mở console này rồi để người lạ nhập relay của họ vào. Ở chế độ <b>Cầu nối nội bộ trong app</b>, lệnh không đi qua relay/internet.</div>
@@ -62,6 +62,12 @@
       <button type="button" id="modeInternalBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">📱 Trong app<br><span class="small">tự nối</span></button>
       <button type="button" id="modeRelayBtn" class="secondary" style="flex:1 1 110px;padding:12px 6px;font-size:14px;line-height:1.35">🌐 Từ xa<br><span class="small">AI bấm hộ</span></button>
     </div>
+  </div>
+
+  <div id="heroEl" style="background:#14532d;border:3px solid #22c55e;border-radius:12px;padding:12px;margin-bottom:12px">
+    <button type="button" id="heroBtn" style="width:100%;min-height:68px;font-size:21px;font-weight:800;background:#16a34a;border-radius:10px;padding:14px 10px;line-height:1.3">🧪 BẤM ĐỂ CHƠI THỬ NGAY</button>
+    <button type="button" id="heroShotBtn" hidden style="width:100%;min-height:60px;font-size:18px;font-weight:800;background:#2050c8;border-radius:10px;padding:12px 10px;margin-top:8px;line-height:1.3">📷 CHỤP MÀN HÌNH GAME NGAY</button>
+    <div id="heroHintEl" class="small" style="margin-top:8px;font-size:13px">Bấm nút xanh phía trên là chơi thử game giả lập ngay trong trang này — không cần điện thoại, không cần nhập gì.</div>
   </div>
 
   <div id="modeGuideEl" class="note" style="background:#14532d;border-color:#22c55e"></div>
@@ -176,8 +182,51 @@
   document.querySelectorAll(".menuJumpBtn").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var t = document.getElementById(btn.getAttribute("data-target"));
-      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (t) {
+        var d = t.closest ? t.closest("details") : null;
+        if (d) d.open = true;
+        t.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     });
+  });
+  // v11: file editor + log are tucked into one collapsed "advanced" section
+  // so the first screen only shows the mode buttons, the big hero button,
+  // the guide and the game/keypad cards.
+  (function tuckAdvanced() {
+    var files = $("filesCardEl"), logCard = $("logCardEl");
+    if (!files || !logCard || !files.parentNode) return;
+    var det = document.createElement("details");
+    det.id = "moreEl";
+    det.style.cssText = "background:#1a2129;border:1px solid #2c3947;border-radius:10px;padding:10px;margin-top:12px;display:block;width:100%";
+    var sum = document.createElement("summary");
+    sum.style.cssText = "cursor:pointer;font-weight:800;font-size:15px;padding:8px 2px";
+    sum.textContent = "📁 SỬA FILE GAME + LOG — bấm để mở (chỉ cần khi muốn sửa dữ liệu game)";
+    det.appendChild(sum);
+    files.parentNode.insertBefore(det, files);
+    det.appendChild(files);
+    det.appendChild(logCard);
+  })();
+  $("heroBtn").addEventListener("click", function () {
+    var m = $("modeSel").value;
+    if (m === "mock") {
+      $("demoLaunchBtn").click();
+      var d = $("demoTopEl");
+      if (d) { d.hidden = false; d.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      log("Đã mở game mô phỏng — dùng bàn phím to trong thẻ mô phỏng hoặc chạm vào ảnh game.");
+    } else if (m === "internal") {
+      try {
+        if (window.J2MEBridgeNative && window.J2MEBridgeNative.goToGame) { window.J2MEBridgeNative.goToGame(); return; }
+      } catch (e) {}
+      log("Bấm nút 🎮 GAME màu xanh lá ở thanh dưới cùng màn hình điện thoại để về game.");
+    } else {
+      var g = $("modeGuideEl");
+      if (g) g.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+  $("heroShotBtn").addEventListener("click", async function () {
+    await refreshShot();
+    var c = $("gameCardEl");
+    if (c) c.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   function log(msg) {
     var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
@@ -513,6 +562,24 @@
     if (pc) { pc.hidden = !relayOnly; pc.style.display = relayOnly ? "" : "none"; }
     var demo = $("demoTopEl");
     if (demo) { demo.hidden = (m !== "mock"); demo.style.display = (m === "mock") ? "" : "none"; }
+    // v11: ONE giant first button whose meaning changes per mode — the user
+    // never has to hunt through the page to find what to press first.
+    var hero = $("heroBtn"), heroShot = $("heroShotBtn"), heroHint = $("heroHintEl");
+    if (hero) {
+      if (m === "mock") {
+        hero.textContent = "🧪 BẤM ĐỂ CHƠI THỬ NGAY";
+        heroShot.hidden = true; heroShot.style.display = "none";
+        if (heroHint) heroHint.textContent = "Bấm nút xanh phía trên là mở game giả lập DemoQuest ngay bên dưới — không cần điện thoại, không cần nhập gì.";
+      } else if (m === "internal") {
+        hero.textContent = "🎮 BẤM ĐỂ VỀ GAME ĐANG CHƠI";
+        heroShot.hidden = false; heroShot.style.display = "";
+        if (heroHint) heroHint.textContent = "Nút xanh = quay về màn hình game. Nút xanh dương = chụp lại màn hình game hiện tại để xem ở mục 🎮 Game bên dưới.";
+      } else {
+        hero.textContent = "🌐 XEM HƯỚNG DẪN ĐIỀU KHIỂN TỪ XA";
+        heroShot.hidden = true; heroShot.style.display = "none";
+        if (heroHint) heroHint.textContent = "Đọc thẻ hướng dẫn màu xanh lá ngay dưới đây, điền 3 ô Relay rồi bấm ✓ Kết nối / Kiểm tra.";
+      }
+    }
     var guides = {
       internal: "📱 <b>CHẾ ĐỘ TRONG APP — KHÔNG CẦN NHẬP GÌ CẢ.</b><br>① Bấm <b>🎮 GAME</b> ở thanh dưới cùng màn hình điện thoại để về game đang chơi.<br>② Quay lại trang này, bấm <b>📷 Chụp màn hình</b> ở mục Game bên dưới để xem game.<br>③ Bấm phím ở mục <b>⌨ Phím</b> để điều khiển game; sửa file game ở mục <b>📁 File</b>.",
       mock: "🧪 <b>CHẾ ĐỘ GIẢ LẬP — chơi thử ngay trong trang này</b>, không nối điện thoại thật.<br>Bấm <b>▶ Launch DemoQuest</b> ở bản mô phỏng ngay dưới đây, rồi bấm bàn phím to hoặc chạm vào ảnh game. (Game ở dưới là DemoQuest giả lập để bạn tập dùng.)",

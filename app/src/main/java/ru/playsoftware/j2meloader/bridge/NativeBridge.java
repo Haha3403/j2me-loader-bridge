@@ -2,6 +2,7 @@ package ru.playsoftware.j2meloader.bridge;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -12,6 +13,9 @@ import android.widget.Toast;
 import androidx.annotation.RequiresApi;
 
 import org.json.JSONObject;
+
+import javax.microedition.shell.MicroActivity;
+import javax.microedition.util.ContextHolder;
 
 /**
  * Shared in-app WebView bridge surface (used by BridgeConsoleActivity's full
@@ -133,6 +137,36 @@ final class NativeBridge {
     @JavascriptInterface
     public boolean isEnabled() {
         return BridgeClient.isInternalEnabled() && isAllowedUrl(currentUrl);
+    }
+
+    // v11: the page's big green hero button ("Về game") calls this. Must hop
+    // to the main thread (we are on JavaBridge) — WebView.post does exactly
+    // that. Same bring-front logic as BridgeConsoleActivity's taskbar.
+    @JavascriptInterface
+    public void goToGame() {
+        if (webView == null) return;
+        webView.post(() -> {
+            try {
+                Context ctx = webView.getContext();
+                MicroActivity act = ContextHolder.getActivity();
+                if (act == null) {
+                    Toast.makeText(ctx, "Chưa có game đang chạy — mở game trong J2ME-Loader trước.", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                Intent src = act.getIntent();
+                Intent i = new Intent(ctx, MicroActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                if (src != null) {
+                    if (src.getData() != null) i.setData(src.getData());
+                    i.putExtras(src);
+                }
+                ctx.startActivity(i);
+            } catch (Throwable t) {
+                try {
+                    Toast.makeText(webView.getContext(), "Về game lỗi: " + t.getMessage(), Toast.LENGTH_LONG).show();
+                } catch (Throwable ignored) {}
+            }
+        });
     }
 
     @JavascriptInterface
