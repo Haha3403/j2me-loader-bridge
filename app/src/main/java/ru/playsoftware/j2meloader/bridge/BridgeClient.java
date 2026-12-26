@@ -330,7 +330,7 @@ public final class BridgeClient {
         }
     }
 
-    private static String screenshot(int quality) throws Exception {
+    private static JSONObject screenshot(int quality) throws Exception {
         String b64 = onMain(() -> {
             MicroActivity act = requireActivity();
             View decor = act.getWindow().getDecorView();
