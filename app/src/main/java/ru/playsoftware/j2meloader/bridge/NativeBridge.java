@@ -35,6 +35,12 @@ final class NativeBridge {
 
     private final WebView webView;
     private final Callback callback;
+    // v8 FIX (real-device log: "A WebView method was called on thread
+    // 'JavaBridge'"): @JavascriptInterface methods run on the JavaBridge
+    // thread, where ANY WebView call (even getUrl()) throws. So the current
+    // URL is cached here by the WebViewClient callbacks (main thread) and
+    // the JS-facing methods below only read this volatile field.
+    private volatile String currentUrl = "";
 
     NativeBridge(WebView webView, Callback callback) {
         this.webView = webView;
@@ -69,7 +75,8 @@ final class NativeBridge {
         wv.getSettings().setAllowContentAccess(false);
         wv.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         wv.getSettings().setSupportMultipleWindows(false);
-        wv.addJavascriptInterface(new NativeBridge(wv, callback), "J2MEBridgeNative");
+        NativeBridge bridge = new NativeBridge(wv, callback);
+        wv.addJavascriptInterface(bridge, "J2MEBridgeNative");
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
@@ -84,10 +91,16 @@ final class NativeBridge {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                bridge.currentUrl = url == null ? "" : url;
                 if (!isAllowedUrl(url)) {
                     view.stopLoading();
                     Toast.makeText(ctx, "Trang này không thuộc Bridge Console — đã chặn.", Toast.LENGTH_LONG).show();
                 }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                bridge.currentUrl = url == null ? "" : url;
             }
 
             private final boolean[] triedFallback = {false};
@@ -119,7 +132,7 @@ final class NativeBridge {
 
     @JavascriptInterface
     public boolean isEnabled() {
-        return BridgeClient.isInternalEnabled() && webView != null && isAllowedUrl(webView.getUrl());
+        return BridgeClient.isInternalEnabled() && isAllowedUrl(currentUrl);
     }
 
     @JavascriptInterface
@@ -132,7 +145,7 @@ final class NativeBridge {
     public String execute(String json) {
         JSONObject out = new JSONObject();
         try {
-            if (webView == null || !isAllowedUrl(webView.getUrl())) {
+            if (!isAllowedUrl(currentUrl)) {
                 out.put("ok", false);
                 out.put("error", "blocked: WebView is not on the Bridge Console page");
                 return out.toString();
