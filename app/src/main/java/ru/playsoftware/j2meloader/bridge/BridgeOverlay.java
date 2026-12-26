@@ -34,7 +34,7 @@ final class BridgeOverlay {
             BridgeClient.MAIN.post(() -> attach(act));
             return;
         }
-        View decor = act.getWindow().getDecorView();
+        ViewGroup decor = (ViewGroup) act.getWindow().getDecorView();
         if (decor == null || decor.findViewWithTag(BTN_TAG) != null) return;
 
         Button btn = new Button(act);
