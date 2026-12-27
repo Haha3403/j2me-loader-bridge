@@ -32,6 +32,7 @@ import javax.microedition.util.ContextHolder;
 import androidx.annotation.NonNull;
 
 import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.studio.StudioRuntimeLog;
 
 public class MidletThread extends HandlerThread implements Handler.Callback {
 	private static final String TAG = MidletThread.class.getName();
@@ -67,6 +68,18 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 		instance = new MidletThread(microLoader, mainClass);
 	}
 
+	public static MIDlet getMidlet() {
+		return instance != null ? instance.midlet : null;
+	}
+
+	public static int getMidletState() {
+		return instance != null ? instance.state : UNINITIALIZED;
+	}
+
+	public static void triggerDestroyApp() {
+		destroyApp();
+	}
+
 	public static void notifyDestroyed() {
 		Thread.setDefaultUncaughtExceptionHandler(uncaughtExceptionHandler);
 		if (instance != null) {
@@ -74,10 +87,13 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 		}
 		MicroActivity activity = ContextHolder.getActivity();
 		if (activity != null) {
+			activity.syncRuntimeSavesNow();
 			activity.finish();
 		}
 		if (startAfterDestroy != null) {
-			Config.startApp(ContextHolder.getActivity(), startAfterDestroy[0], startAfterDestroy[1], false, startAfterDestroy[2]);
+			boolean stayInBrowser = startAfterDestroy.length > 3 && "1".equals(startAfterDestroy[3]);
+			Config.startApp(ContextHolder.getAppContext(), startAfterDestroy[0], startAfterDestroy[1],
+					false, startAfterDestroy[2], stayInBrowser);
 		}
 		Process.killProcess(Process.myPid());
 	}
@@ -129,9 +145,12 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 					break;
 				}
 				try {
+					StudioRuntimeLog.setState(ContextHolder.getAppContext(), "INIT", mainClass);
 					midlet = microLoader.loadMIDlet(this.mainClass);
 					state = PAUSED;
+					StudioRuntimeLog.setState(ContextHolder.getAppContext(), "MIDLET_CREATED", mainClass);
 				} catch (Throwable t) {
+					StudioRuntimeLog.logError(ContextHolder.getAppContext(), "MidletThread/INIT", "Init midlet failed: " + mainClass, t);
 					throw new RuntimeException("Init midlet failed", t);
 				}
 				break;
@@ -142,11 +161,14 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 				try {
 					state = STARTED;
 					midlet.startApp();
+					StudioRuntimeLog.setState(ContextHolder.getAppContext(), "STARTED", mainClass);
 				} catch (MIDletStateChangeException e) {
 					state = PAUSED;
+					StudioRuntimeLog.log(ContextHolder.getAppContext(), "WARN", "MidletThread/START", "Midlet refused startApp: " + e);
 					Log.w(TAG, "Midlet doesn't want to start!", e);
 				} catch (Throwable t) {
 					state = DESTROYED;
+					StudioRuntimeLog.logError(ContextHolder.getAppContext(), "MidletThread/START", "Failed startApp: " + mainClass, t);
 					throw new RuntimeException("Failed startApp", t);
 				}
 				break;
@@ -157,8 +179,10 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 				try {
 					midlet.pauseApp();
 					state = PAUSED;
+					StudioRuntimeLog.setState(ContextHolder.getAppContext(), "PAUSED", mainClass);
 				} catch (Throwable t) {
 					state = DESTROYED;
+					StudioRuntimeLog.logError(ContextHolder.getAppContext(), "MidletThread/PAUSE", "Failed pauseApp: " + mainClass, t);
 					try {
 						midlet.destroyApp(true);
 					} catch (MIDletStateChangeException ignored) {}
@@ -167,6 +191,7 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 				break;
 			case DESTROY:
 				if (state == DESTROYED) {
+					StudioRuntimeLog.setState(ContextHolder.getAppContext(), "DESTROYED", mainClass);
 					notifyDestroyed();
 					break;
 				}
@@ -176,8 +201,10 @@ public class MidletThread extends HandlerThread implements Handler.Callback {
 				} catch (MIDletStateChangeException e) {
 					Log.w(TAG, "Midlet didn't want to die!", e);
 				} catch (Throwable t) {
+					StudioRuntimeLog.logError(ContextHolder.getAppContext(), "MidletThread/DESTROY", "Failed destroyApp: " + mainClass, t);
 					Log.e(TAG, "Filed destroyApp:", t);
 				}
+				StudioRuntimeLog.setState(ContextHolder.getAppContext(), "DESTROYED", mainClass);
 				notifyDestroyed();
 				break;
 		}

@@ -38,6 +38,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.util.Log;
@@ -88,6 +89,7 @@ import io.reactivex.Observable;
 import io.reactivex.ObservableOnSubscribe;
 import io.reactivex.android.schedulers.AndroidSchedulers;
 import io.reactivex.disposables.Disposable;
+import ru.playsoftware.j2meloader.MainActivity;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.appsdb.AppRepository;
 import ru.playsoftware.j2meloader.config.Config;
@@ -97,6 +99,8 @@ import ru.playsoftware.j2meloader.databinding.FragmentAppsListBinding;
 import ru.playsoftware.j2meloader.info.AboutDialogFragment;
 import ru.playsoftware.j2meloader.info.HelpDialogFragment;
 import ru.playsoftware.j2meloader.settings.SettingsActivity;
+import ru.playsoftware.j2meloader.studio.StudioBrowserActivity;
+import ru.playsoftware.j2meloader.studio.StudioControlDialog;
 import ru.playsoftware.j2meloader.util.AppUtils;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.LogUtils;
@@ -252,6 +256,17 @@ public class AppsListFragment extends Fragment implements MenuProvider {
 		updateActionBar();
 		binding.floatingActionButton.setOnClickListener(v -> {
 			String path = preferences.getString(PREF_LAST_PATH, null);
+			if (path != null) {
+				File last = new File(path);
+				if (last.isFile()) {
+					last = last.getParentFile();
+				}
+				if (last == null || !last.isDirectory() || !last.canRead()) {
+					path = null;
+				} else {
+					path = last.getAbsolutePath();
+				}
+			}
 			if (path == null) {
 				File dir = Environment.getExternalStorageDirectory();
 				if (dir.canRead()) {
@@ -285,11 +300,18 @@ public class AppsListFragment extends Fragment implements MenuProvider {
 		if (uris == null || uris.isEmpty()) {
 			return;
 		}
-		preferences.edit()
-				.putString(PREF_LAST_PATH, uris.get(0).getPath())
-				.apply();
+		Uri first = uris.get(0);
+		if ("file".equals(first.getScheme()) && first.getPath() != null) {
+			File picked = new File(first.getPath());
+			File dir = picked.isFile() ? picked.getParentFile() : picked;
+			if (dir != null && dir.isDirectory()) {
+				preferences.edit()
+						.putString(PREF_LAST_PATH, dir.getAbsolutePath())
+						.apply();
+			}
+		}
 		if (uris.size() == 1) {
-			InstallerDialog.newInstance(uris.get(0)).show(getParentFragmentManager(), "installer");
+			InstallerDialog.newInstance(first).show(getParentFragmentManager(), "installer");
 		} else {
 			BatchInstallerDialog.newInstance(uris).show(getParentFragmentManager(), "installer");
 		}
@@ -675,6 +697,10 @@ public class AppsListFragment extends Fragment implements MenuProvider {
 		if (selectItem != null) {
 			selectItem.setVisible(adapter.hasApps());
 		}
+		MenuItem grantItem = menu.findItem(R.id.action_grant_storage);
+		if (grantItem != null) {
+			grantItem.setVisible(Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !FileUtils.hasAllFilesAccess());
+		}
 	}
 
 	@SuppressLint("NotifyDataSetChanged")
@@ -688,6 +714,14 @@ public class AppsListFragment extends Fragment implements MenuProvider {
 				return true;
 			}
 			return false;
+		} else if (itemId == R.id.action_studio_browser) {
+			startActivity(new Intent(activity, StudioBrowserActivity.class));
+		} else if (itemId == R.id.action_studio_control) {
+			StudioControlDialog.show(activity, null);
+		} else if (itemId == R.id.action_grant_storage) {
+			if (activity instanceof MainActivity) {
+				((MainActivity) activity).requestAllFilesAccess();
+			}
 		} else if (itemId == R.id.action_select) {
 			startSelectionMode(null);
 		} else if (itemId == R.id.action_new_folder) {

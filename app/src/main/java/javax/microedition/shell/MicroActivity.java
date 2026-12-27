@@ -43,6 +43,7 @@ import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -94,6 +95,13 @@ import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.databinding.ActivityMicroBinding;
+import ru.playsoftware.j2meloader.studio.MidletRuntimeAgent;
+import ru.playsoftware.j2meloader.studio.ObserverLock;
+import ru.playsoftware.j2meloader.studio.StageManager;
+import ru.playsoftware.j2meloader.studio.StudioBrowserActivity;
+import ru.playsoftware.j2meloader.studio.StudioControlActivity;
+import ru.playsoftware.j2meloader.studio.StudioPreferences;
+import ru.playsoftware.j2meloader.studio.StudioRuntimeLog;
 import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.LogUtils;
 
@@ -118,6 +126,9 @@ public class MicroActivity extends AppCompatActivity {
 	private int menuKey;
 	private boolean keyphone;
 	private String appPath;
+	private String externalAppPath;
+	private boolean switchingToStudio;
+	private boolean pendingReturnToBrowser;
 
 	public ActivityMicroBinding binding;
 
@@ -136,8 +147,7 @@ public class MicroActivity extends AppCompatActivity {
 		binding = ActivityMicroBinding.inflate(getLayoutInflater());
 		View view = binding.getRoot();
 		setContentView(view);
-		ru.playsoftware.j2meloader.bridge.Taskbar.attach(this, 1);
-		ru.playsoftware.j2meloader.bridge.Taskbar.noteGame(this);
+		observerLock = new ObserverLock(this);
 		setSupportActionBar(binding.toolbar);
 
 		actionBarEnabled = sp.getBoolean(PREF_TOOLBAR, false);
@@ -159,14 +169,25 @@ public class MicroActivity extends AppCompatActivity {
 				return;
 			}
 			appPath = data.toString();
+			String ext = intent.getStringExtra(KEY_EXTERNAL_APP_PATH);
+			externalAppPath = TextUtils.isEmpty(ext) ? appPath : ext;
 		} else {
 			appName = getTitle().toString();
 			appPath = getApplicationInfo().dataDir + "/files/converted/midlet";
+			externalAppPath = appPath;
 			File dir = new File(appPath);
 			if (!dir.exists() && !dir.mkdirs()) {
 				throw new RuntimeException("Can't access file system");
 			}
 		}
+		pendingReturnToBrowser = intent.getBooleanExtra(EXTRA_STAY_IN_BROWSER, false);
+		if (pendingReturnToBrowser) {
+			pauseSuppressed = true;
+		}
+		String logAppDir = new File(appPath).getName();
+		StudioRuntimeLog.resetSession(this, appName, logAppDir);
+		StudioRuntimeLog.installProcessHooks(this);
+
 		String arguments = intent.getStringExtra(KEY_START_ARGUMENTS);
 		if (arguments != null) {
 			MidletSystem.setProperty("com.nokia.mid.cmdline", arguments);
@@ -188,6 +209,7 @@ public class MicroActivity extends AppCompatActivity {
 		MidletSystem.setProperty("com.nokia.mid.cmdline.instance", "1");
 		microLoader = new MicroLoader(this, appPath);
 		if (!microLoader.init()) {
+			StudioRuntimeLog.log(this, "WARN", "MicroActivity", "Missing config.json, opening ConfigActivity");
 			Config.startApp(this, appName, appPath, true, arguments);
 			finish();
 			return;
@@ -207,11 +229,46 @@ public class MicroActivity extends AppCompatActivity {
 		menuKey = microLoader.getMenuKeyCode();
 		inputMethodManager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
 
+		binding.studioHoldOverlay.bindActivity(this);
+		binding.btnMicroStudioBrowser.setOnClickListener(v -> openStudioBrowser());
+		binding.btnMicroStudioBrowser.setOnLongClickListener(v -> {
+			openStudioControl();
+			return true;
+		});
+		MidletRuntimeAgent.start(this, appName, appPath, externalAppPath);
+
 		try {
 			loadMIDlet();
 		} catch (Exception e) {
 			e.printStackTrace();
+			StudioRuntimeLog.logError(this, "MicroActivity/loadMIDlet", "Failed launching MIDlet", e);
 			showErrorDialog(e.toString());
+		}
+	}
+
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		if (intent == null) {
+			return;
+		}
+		Uri data = intent.getData();
+		String newPath = data != null ? data.toString() : null;
+		boolean stay = intent.getBooleanExtra(EXTRA_STAY_IN_BROWSER, false);
+		if (!TextUtils.isEmpty(newPath) && !newPath.equals(appPath)) {
+			String nextName = intent.getStringExtra(KEY_MIDLET_NAME);
+			String nextExt = intent.getStringExtra(KEY_EXTERNAL_APP_PATH);
+			String nextArgs = intent.getStringExtra(KEY_START_ARGUMENTS);
+			MidletThread.startAfterDestroy = new String[]{
+					nextName != null ? nextName : appName,
+					!TextUtils.isEmpty(nextExt) ? nextExt : newPath,
+					nextArgs,
+					stay ? "1" : "0"
+			};
+			MidletThread.triggerDestroyApp();
+		} else if (stay) {
+			pauseSuppressed = true;
+			openStudioBrowser();
 		}
 	}
 
@@ -228,14 +285,27 @@ public class MicroActivity extends AppCompatActivity {
 	public void onResume() {
 		super.onResume();
 		visible = true;
-		if (!pauseSuppressed) {
+		if (switchingToStudio) {
+			switchingToStudio = false;
+			pauseSuppressed = false;
+		}
+		if (!pauseSuppressed || pendingReturnToBrowser) {
 			MidletThread.resumeApp();
+		}
+		if (pendingReturnToBrowser) {
+			pendingReturnToBrowser = false;
+			new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+				if (!isFinishing() && !isDestroyed()) {
+					openStudioBrowser();
+				}
+			}, 450);
 		}
 	}
 
 	@Override
 	public void onPause() {
 		hideSoftInput();
+		StageManager.syncDataBackToExternal(this, externalAppPath, appPath);
 		if (!pauseSuppressed && !pauseDisabled) {
 			visible = false;
 			MidletThread.pauseApp();
@@ -358,6 +428,10 @@ public class MicroActivity extends AppCompatActivity {
 			params.height = insets.top;
 			binding.statusbarView.setLayoutParams(params);
 
+			ViewGroup.MarginLayoutParams btnParams = (ViewGroup.MarginLayoutParams) binding.btnMicroStudioBrowser.getLayoutParams();
+			btnParams.topMargin = insets.top + (int) (8 * getResources().getDisplayMetrics().density);
+			binding.btnMicroStudioBrowser.setLayoutParams(btnParams);
+
 			v.setPadding(insets.left, 0, insets.right, insets.bottom);
 			updateOverlayLocation();
 			return WindowInsetsCompat.CONSUMED;
@@ -410,25 +484,77 @@ public class MicroActivity extends AppCompatActivity {
 		this.pauseSuppressed = pauseSuppressed;
 	}
 
+	public void syncRuntimeSavesNow() {
+		StageManager.syncDataBackToExternal(this, externalAppPath, appPath);
+		MidletRuntimeAgent.stop();
+	}
+
+	private void openStudioBrowser() {
+		if (StudioPreferences.isKeepAliveBrowserEnabled(this)) {
+			pauseSuppressed = true;
+			switchingToStudio = true;
+		}
+		Intent intent = new Intent(this, StudioBrowserActivity.class);
+		intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+		startActivity(intent);
+	}
+
+	private void openStudioControl() {
+		if (StudioPreferences.isKeepAliveBrowserEnabled(this)) {
+			pauseSuppressed = true;
+			switchingToStudio = true;
+		}
+		Intent intent = new Intent(this, StudioControlActivity.class);
+		startActivity(intent);
+	}
+
 	public void showExitConfirmation() {
 		AlertDialog.Builder alertBuilder = new AlertDialog.Builder(this);
 		alertBuilder.setTitle(R.string.CONFIRMATION_REQUIRED)
 				.setMessage(R.string.FORCE_CLOSE_CONFIRMATION)
 				.setPositiveButton(android.R.string.ok, (d, w) -> {
 					hideSoftInput();
+					syncRuntimeSavesNow();
 					MidletThread.destroyApp();
 				})
 				.setNeutralButton(R.string.action_settings, (d, w) -> {
 					hideSoftInput();
-					Config.startApp(this, appName, appPath, true);
+					syncRuntimeSavesNow();
+					String settingsTarget = !TextUtils.isEmpty(externalAppPath) ? externalAppPath : appPath;
+					Config.startApp(this, appName, settingsTarget, true);
 					MidletThread.destroyApp();
 				})
 				.setNegativeButton(android.R.string.cancel, null);
 		alertBuilder.create().show();
 	}
 
+	private ObserverLock observerLock;
+
+	public ObserverLock getObserverLock() {
+		return observerLock;
+	}
+
+	@Override
+	public boolean dispatchTouchEvent(MotionEvent event) {
+		if (observerLock != null && observerLock.blocksTouch(event)) {
+			return true;
+		}
+		return super.dispatchTouchEvent(event);
+	}
+
+	@Override
+	public boolean dispatchGenericMotionEvent(MotionEvent event) {
+		if (observerLock != null && observerLock.blocksTouch(event)) {
+			return true;
+		}
+		return super.dispatchGenericMotionEvent(event);
+	}
+
 	@Override
 	public boolean dispatchKeyEvent(KeyEvent event) {
+		if (observerLock != null && observerLock.blocksKey(event)) {
+			return true;
+		}
 		if (keyphone) {
 			if (event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
 				return super.dispatchKeyEvent(remapEvent(event, KeyEvent.KEYCODE_SOFT_LEFT));
@@ -515,6 +641,7 @@ public class MicroActivity extends AppCompatActivity {
 		inflater.inflate(R.menu.midlet_displayable, menu);
 		menu.findItem(R.id.action_lock_orientation).setVisible(true);
 		if (actionBarEnabled) {
+			menu.findItem(R.id.action_studio_browser).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 			menu.findItem(R.id.action_ime_keyboard).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 			menu.findItem(R.id.action_take_screenshot).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 		}
@@ -536,6 +663,12 @@ public class MicroActivity extends AppCompatActivity {
 				boolean visible = vk.getLayoutEditMode() != VirtualKeyboard.LAYOUT_EOF;
 				menu.findItem(R.id.action_layout_edit_finish).setVisible(visible);
 			}
+			MenuItem recItem = menu.findItem(R.id.action_record_video);
+			if (recItem != null) {
+				recItem.setTitle(MidletRuntimeAgent.isRecordingActive()
+						? R.string.studio_stop_video_menu
+						: R.string.studio_record_video_menu);
+			}
 		} else {
 			menu.setGroupVisible(R.id.action_group_canvas, false);
 		}
@@ -545,7 +678,11 @@ public class MicroActivity extends AppCompatActivity {
 	@Override
 	public boolean onOptionsItemSelected(@NonNull MenuItem item) {
 		int id = item.getItemId();
-		if (id == R.id.action_exit_midlet) {
+		if (id == R.id.action_studio_browser) {
+			openStudioBrowser();
+		} else if (id == R.id.action_studio_control) {
+			openStudioControl();
+		} else if (id == R.id.action_exit_midlet) {
 			showExitConfirmation();
 		} else if (id == R.id.action_save_log) {
 			saveLog();
@@ -566,6 +703,15 @@ public class MicroActivity extends AppCompatActivity {
 			takeScreenshot();
 		} else if (id == R.id.action_limit_fps) {
 			showLimitFpsDialog();
+		} else if (id == R.id.action_game_speed) {
+			showGameSpeedDialog();
+		} else if (id == R.id.action_hold_overlay) {
+			if (binding != null) {
+				binding.studioHoldOverlay.toggleVisibility();
+			}
+		} else if (id == R.id.action_record_video) {
+			String msg = MidletRuntimeAgent.toggleRecordingFromUi(this);
+			Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
 		} else if (ContextHolder.getVk() != null) {
 			// Handled only when virtual keyboard is enabled
 			handleVkOptions(id);
@@ -721,6 +867,28 @@ public class MicroActivity extends AppCompatActivity {
 				.show();
 	}
 
+	private void showGameSpeedDialog() {
+		final String[] labels = {"0.5x (Cham)", "1.0x (Mac dinh)", "1.5x", "2.0x", "3.0x", "5.0x (Nhanh)"};
+		final float[] vals = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 5.0f};
+		int checked = 1;
+		float cur = Canvas.getSpeedMultiplier();
+		for (int i = 0; i < vals.length; i++) {
+			if (Math.abs(cur - vals[i]) < 0.1f) {
+				checked = i;
+				break;
+			}
+		}
+		new AlertDialog.Builder(this)
+				.setTitle(R.string.studio_game_speed_menu)
+				.setSingleChoiceItems(labels, checked, (d, which) -> {
+					Canvas.setSpeedMultiplier(vals[which]);
+					Toast.makeText(this, "Toc do game: " + labels[which], Toast.LENGTH_SHORT).show();
+					d.dismiss();
+				})
+				.setNegativeButton(android.R.string.cancel, null)
+				.show();
+	}
+
 	@Override
 	public boolean onContextItemSelected(@NonNull MenuItem item) {
 		if (current instanceof Form) {
@@ -770,13 +938,16 @@ public class MicroActivity extends AppCompatActivity {
 				hideSystemUI();
 				if (!actionBarEnabled) {
 					actionBar.hide();
+					binding.btnMicroStudioBrowser.setVisibility(View.VISIBLE);
 				} else {
+					binding.btnMicroStudioBrowser.setVisibility(View.GONE);
 					final String title = next.getTitle();
 					actionBar.setTitle(title == null ? appName : title);
 					toolbarHeight = (int) (getToolBarHeight() / 1.5);
 					layoutParams.height = toolbarHeight;
 				}
 			} else {
+				binding.btnMicroStudioBrowser.setVisibility(View.GONE);
 				showSystemUI();
 				actionBar.show();
 				final String title = next != null ? next.getTitle() : null;
@@ -790,12 +961,20 @@ public class MicroActivity extends AppCompatActivity {
 			invalidateOptionsMenu();
 			if (next != null) {
 				binding.displayableContainer.addView(next.getDisplayableView());
+				StudioRuntimeLog.setState(
+						MicroActivity.this,
+						(next instanceof Canvas) ? "CANVAS_SHOWN" : "DISPLAYABLE_SHOWN",
+						next.getClass().getName() + (next.getTitle() != null ? " (" + next.getTitle() + ")" : ""));
 			}
 		}
 	}
 
 	@Override
 	protected void onDestroy() {
+		if (binding != null) {
+			binding.studioHoldOverlay.releaseAll();
+		}
+		syncRuntimeSavesNow();
 		// Stop the MIDlet thread explicitly (fixes stuck audio)
 		MidletThread.destroyApp();
 		binding = null;

@@ -17,12 +17,12 @@ android {
     namespace = "ru.playsoftware.j2meloader"
 
     defaultConfig {
-        applicationId = "ru.playsoftware.j2meloader"
+        applicationId = "io.github.j2meloader.studio.vn"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 103
-        versionName = "1.9.1"
-        resValue("string", "app_name", rootProject.name)
+        versionCode = 105
+        versionName = "1.9.2-vn1"
+        resValue("string", "app_name", "J2ME Forge VN")
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -58,6 +58,10 @@ android {
             isJniDebuggable = true
             multiDexEnabled = true
             multiDexKeepProguard = file("multidex-config.pro")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile?.exists() == true) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
@@ -100,7 +104,9 @@ android {
                 "proguard-rules.pro",
                 "proguard-common.pro",
             )
-            versionNameSuffix = "-dev-" + generateVersionCode()
+            val gitVer = generateVersionCode()
+            versionCode = 1000 + gitVer
+            versionNameSuffix = "-dev-$gitVer"
         }
         // variant dimension for create android port from J2ME app source
         create("midlet") {
@@ -161,13 +167,13 @@ androidComponents {
         if (variant.buildType == "debug" && variant.flavorName != "midlet") {
             variant.resValues.put(
                 variant.makeResValueKey("string", "app_name"),
-                ResValue("JL-Debug", null),
+                ResValue("J2ME Forge VN Debug", null),
             )
         }
         val baseName = if (variant.flavorName == "midlet") {
             "$midletArchivesBaseName-"
         } else {
-            "${rootProject.name}-"
+            "J2ME_Forge_VN-"
         }
         variant.outputs.forEach { output ->
             val versionNameProvider = output.versionName
@@ -183,12 +189,16 @@ androidComponents {
 }
 
 fun generateVersionCode(): Int {
-    val process = ProcessBuilder("git", "rev-list", "HEAD", "--count")
-        .redirectErrorStream(true)
-        .start()
-    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-    process.waitFor()
-    return output.toInt()
+    return try {
+        val process = ProcessBuilder("git", "rev-list", "HEAD", "--count")
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+        process.waitFor()
+        output.toIntOrNull() ?: 1
+    } catch (_: Exception) {
+        1
+    }
 }
 
 fun getMidletManifestProperties(manifestFile: File): Attributes {
@@ -216,6 +226,7 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.material)
     implementation(libs.androidx.preference)
+    implementation(libs.androidx.webkit)
 
     // Networking && APIs
     implementation(libs.volley)
@@ -225,6 +236,9 @@ dependencies {
     // Threads, Streams and Archives
     implementation(libs.rxandroid)
     implementation(libs.zip4j)
+    implementation(libs.asm)
+    implementation(libs.cfr)
+    implementation(libs.ecj)
 
     // Audio/Video/Graphics
     implementation(libs.pngj)

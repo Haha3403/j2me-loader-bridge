@@ -49,6 +49,9 @@ import java.util.Locale;
 import ru.playsoftware.j2meloader.R;
 import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ProfilesActivity;
+import ru.playsoftware.j2meloader.studio.StudioBridgeServer;
+import ru.playsoftware.j2meloader.studio.StudioControlDialog;
+import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.PickDirResultContract;
 
@@ -70,11 +73,46 @@ public class SettingsFragment extends PreferenceFragmentCompat {
 			startActivity(intent);
 			return true;
 		});
+		Preference prefBridgeMaster = findPreference(Constants.PREF_STUDIO_BRIDGE_ENABLED);
+		if (prefBridgeMaster != null) {
+			prefBridgeMaster.setOnPreferenceChangeListener((preference, newValue) -> {
+				boolean enabled = Boolean.TRUE.equals(newValue);
+				if (enabled) {
+					StudioBridgeServer.ensureStarted(requireContext());
+				} else {
+					StudioBridgeServer.getInstance(requireContext()).stop();
+				}
+				return true;
+			});
+		}
+		Preference prefOpenControl = findPreference("pref_studio_open_control");
+		if (prefOpenControl != null) {
+			prefOpenControl.setOnPreferenceClickListener(preference -> {
+				StudioControlDialog.show(requireActivity(), null);
+				return true;
+			});
+		}
 		prefFolder = findPreference(PREF_EMULATOR_DIR);
 		prefFolder.setSummary(Config.getEmulatorDir());
 		prefFolder.setOnPreferenceClickListener(preference -> {
-			if (FileUtils.isExternalStorageLegacy()) {
+			if (FileUtils.hasAllFilesAccess()) {
 				openDirLauncher.launch(null);
+			} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+				new AlertDialog.Builder(requireActivity())
+						.setTitle(R.string.studio_all_files_title)
+						.setMessage(R.string.studio_all_files_message)
+						.setPositiveButton(R.string.studio_grant_now, (d, w) -> {
+							try {
+								Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+								i.setData(Uri.parse("package:" + requireContext().getPackageName()));
+								startActivity(i);
+							} catch (ActivityNotFoundException e) {
+								openPicker();
+							}
+						})
+						.setNeutralButton(R.string.browse, (d, w) -> openPicker())
+						.setNegativeButton(android.R.string.cancel, null)
+						.show();
 			} else {
 				openPicker();
 			}
@@ -82,6 +120,17 @@ public class SettingsFragment extends PreferenceFragmentCompat {
 		});
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
 			findPreference(PREF_ADD_CUTOUT_AREA).setVisible(true);
+		}
+	}
+
+	@Override
+	public void onResume() {
+		super.onResume();
+		if (FileUtils.hasAllFilesAccess()) {
+			Config.refreshWorkDir(requireContext());
+		}
+		if (prefFolder != null) {
+			prefFolder.setSummary(Config.getEmulatorDir());
 		}
 	}
 

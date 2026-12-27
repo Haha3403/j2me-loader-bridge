@@ -37,6 +37,28 @@
 -keep class ru.playsoftware.j2meloader.BuildConfig { *; }
 
 -keep class androidx.appcompat.widget.SearchView { *; }
+-keep class com.arthenica.ffmpegkit.** { *; }
 -keep class com.arthenica.mobileffmpeg.** { *; }
 -keep class org.acra.attachment.DefaultAttachmentProvider { *; }
 -keep class ru.playsoftware.j2meloader.crashes.models.* { *; }
+-keep class ru.playsoftware.j2meloader.studio.** { *; }
+-keep class org.objectweb.asm.** { *; }
+-keep class org.benf.cfr.** { *; }
+-keep class org.eclipse.jdt.** { *; }
+-keep class net.lingala.zip4j.** { *; }
+-keep class ar.com.hjg.pngj.** { *; }
+-keep class com.android.dx.** { *; }
+
+-dontwarn javax.lang.model.**
+-dontwarn javax.annotation.processing.**
+-dontwarn javax.tools.**
+-dontwarn java.lang.management.**
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn sun.misc.**
+-dontwarn org.eclipse.jdt.**
+-dontwarn org.benf.cfr.**
+-dontwarn net.lingala.zip4j.**
+-dontwarn com.arthenica.ffmpegkit.**
+-dontwarn ar.com.hjg.pngj.**
+-dontwarn com.android.dx.**

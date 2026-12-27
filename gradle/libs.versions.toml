@@ -16,6 +16,7 @@ appcompat = "1.7.1" # api21
 recyclerview = "1.4.0"
 material = "1.13.0" # api21
 preference = "1.2.1"
+webkit = "1.12.1"
 
 volley = "1.2.1"
 gson = "2.14.0"
@@ -24,6 +25,8 @@ guava = "33.7.2-android"
 rxandroid = "2.1.1"
 zip4j = "2.11.6"
 asm = "9.11"
+cfr = "0.152"
+ecj = "3.26.0"
 
 pngj = "2.2.3"
 ffmpegKit = "6.1.LTS"
@@ -47,6 +50,7 @@ androidx-activity = { module = "androidx.activity:activity", version.ref = "acti
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "recyclerview" }
 androidx-preference = { module = "androidx.preference:preference", version.ref = "preference" }
+androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
 
 # Networking && APIs
@@ -58,6 +62,8 @@ guava = { module = "com.google.guava:guava", version.ref = "guava" }
 rxandroid = { module = "io.reactivex.rxjava2:rxandroid", version.ref = "rxandroid" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+cfr = { module = "org.benf:cfr", version.ref = "cfr" }
+ecj = { module = "org.eclipse.jdt:ecj", version.ref = "ecj" }
 
 # Audio/Video/Graphics
 pngj = { module = "com.github.nikita36078:pngj", version.ref = "pngj" }

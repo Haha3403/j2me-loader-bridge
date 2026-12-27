@@ -38,6 +38,7 @@ import javax.microedition.util.ContextHolder;
 
 import ru.playsoftware.j2meloader.BuildConfig;
 import ru.playsoftware.j2meloader.R;
+import ru.playsoftware.j2meloader.studio.StageManager;
 
 import static ru.playsoftware.j2meloader.util.Constants.*;
 
@@ -45,6 +46,7 @@ import ru.playsoftware.j2meloader.util.FileUtils;
 
 public class Config {
 	public static final String DEX_OPT_CACHE_DIR = "dex_opt";
+	public static final String DOWNLOADS_DIR = "/downloads/";
 	public static final String FS_DIR = "/fs/";
 	public static final String MIDLET_CONFIG_FILE = "/config.json";
 	public static final String MIDLET_CONFIGS_DIR = "/configs/";
@@ -58,6 +60,7 @@ public class Config {
 	public static final String SCREENSHOTS_DIR;
 	public static final String SHADERS_DIR = "/shaders/";
 	public static final String SOUNDBANKS_DIR = "/soundbanks/";
+	public static final String STUDIO_INBOX_DIR = "/studio_inbox/";
 	public static final String APPS_DB_NAME = "/J2ME-apps.db";
 
 	private static String emulatorDir;
@@ -76,33 +79,45 @@ public class Config {
 
 	static {
 		Context context = ContextHolder.getAppContext();
-		String appName = "J2ME-Loader";
+		String appName = StageManager.DEFAULT_EXTERNAL_FOLDER_NAME;
 		if (!BuildConfig.FULL_EMULATOR) {
 			appName = context.getString(R.string.app_name);
 		}
 		SCREENSHOTS_DIR = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
 				+ "/" + appName;
 		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-		// BRIDGE PATCH (revert this block to restore vanilla behaviour):
-		// preferential emulator dir: explicit pref > /sdcard/J2ME-Loader when we
-		// hold legacy storage or all-files access > app external files dir.
-		String path = preferences.getString(PREF_EMULATOR_DIR, null);
-		if (path == null) {
-			boolean legacy = FileUtils.isExternalStorageLegacy();
-			boolean allFiles = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
-					&& Environment.isExternalStorageManager();
-			if (legacy || allFiles) {
-				path = Environment.getExternalStorageDirectory() + "/" + appName;
-			} else {
-				File ext = context.getExternalFilesDir(null);
-				path = ext == null ? null : ext.getPath();
-			}
-		}
-		if (path == null) {
-			path = Environment.getExternalStorageDirectory() + "/" + appName;
+		String scopedFallback = context.getExternalFilesDir(null).getPath();
+		String path;
+		if (FileUtils.isExternalStorageLegacy()) {
+			String saved = preferences.getString(PREF_EMULATOR_DIR, null);
+			path = (saved != null && !saved.equals(scopedFallback))
+					? saved
+					: Environment.getExternalStorageDirectory() + "/" + appName;
+		} else {
+			path = scopedFallback;
 		}
 		initDirs(path);
 		preferences.registerOnSharedPreferenceChangeListener(sPrefListener);
+	}
+
+	public static synchronized void refreshWorkDir(Context context) {
+		if (!FileUtils.hasAllFilesAccess()) {
+			return;
+		}
+		SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
+		File extFilesDir = context.getExternalFilesDir(null);
+		String scopedFallback = extFilesDir != null ? extFilesDir.getPath() : "";
+		String saved = preferences.getString(PREF_EMULATOR_DIR, null);
+		String target = (saved == null || saved.equals(scopedFallback))
+				? StageManager.getDefaultExternalDir().getAbsolutePath()
+				: saved;
+		File targetDir = new File(target);
+		if (FileUtils.initWorkDir(targetDir)) {
+			initDirs(target);
+			if (!target.equals(saved)) {
+				preferences.edit().putString(PREF_EMULATOR_DIR, target).apply();
+			}
+		}
 	}
 
 	public static String getEmulatorDir() {
@@ -133,6 +148,14 @@ public class Config {
 		return emulatorDir + SOUNDBANKS_DIR;
 	}
 
+	public static String getDownloadsDir() {
+		return emulatorDir + DOWNLOADS_DIR;
+	}
+
+	public static String getStudioInboxDir() {
+		return emulatorDir + STUDIO_INBOX_DIR;
+	}
+
 	public static String getFsInternalDir() {
 		return emulatorDir + FS_DIR + "c/";
 	}
@@ -146,24 +169,40 @@ public class Config {
 	}
 
 	public static void startApp(Context context, String name, String path, boolean showSettings) {
-		startApp(context, name, path, showSettings, null);
+		startApp(context, name, path, showSettings, null, false);
 	}
 
 	public static void startApp(Context context, String name, String path, boolean showSettings, String arguments) {
+		startApp(context, name, path, showSettings, arguments, false);
+	}
+
+	public static void startApp(Context context, String name, String path, boolean showSettings,
+								String arguments, boolean stayInBrowser) {
 		File appDir = new File(path);
 		String workDir = appDir.getParentFile().getParent();
 		File file = new File(workDir + Config.MIDLET_CONFIGS_DIR + appDir.getName());
 		if (showSettings || !file.exists()) {
 			Intent intent = new Intent(ACTION_EDIT, Uri.parse(path),
 					context, ConfigActivity.class);
+			if (!(context instanceof android.app.Activity)) {
+				intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			}
 			intent.putExtra(KEY_MIDLET_NAME, name);
 			intent.putExtra(KEY_START_ARGUMENTS, arguments);
 			context.startActivity(intent);
 		} else {
-			Intent intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(path),
+			String runtimePath = BuildConfig.FULL_EMULATOR
+					? StageManager.prepareRuntimeStage(context, path)
+					: path;
+			Intent intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(runtimePath),
 					context, MicroActivity.class);
+			if (!(context instanceof android.app.Activity)) {
+				intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			}
 			intent.putExtra(KEY_MIDLET_NAME, name);
+			intent.putExtra(KEY_EXTERNAL_APP_PATH, path);
 			intent.putExtra(KEY_START_ARGUMENTS, arguments);
+			intent.putExtra(EXTRA_STAY_IN_BROWSER, stayInBrowser);
 			context.startActivity(intent);
 		}
 	}

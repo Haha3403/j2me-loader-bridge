@@ -27,6 +27,10 @@ import java.io.DataInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import dalvik.system.DexClassLoader;
 import ru.playsoftware.j2meloader.BuildConfig;
@@ -37,6 +41,7 @@ import ru.woesss.util.zip.ZipFile;
 
 public class AppClassLoader extends DexClassLoader {
 	private static final String TAG = AppClassLoader.class.getName();
+	private static final Set<String> loadedClassNames = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
 	private static AppClassLoader instance;
 	private static ZipFile zipFile;
@@ -47,11 +52,16 @@ public class AppClassLoader extends DexClassLoader {
 		super(paths, tmpDir, null, parent);
 		if (appDir == null)
 			throw new NullPointerException("App path is null");
+		loadedClassNames.clear();
 		oldResDir = new File(appDir, Config.MIDLET_RES_DIR);
 		instance = this;
 		setDataDir(appDir);
 		File jar = new File(appDir, Config.MIDLET_RES_FILE);
 		zipFile = jar.exists() ? new ZipFile(jar) : null;
+	}
+
+	public static Set<String> getLoadedClassNames() {
+		return new HashSet<>(loadedClassNames);
 	}
 
 	public static void setDataDir(File appDir) {
@@ -175,6 +185,7 @@ public class AppClassLoader extends DexClassLoader {
 		try {
 			// Try to load the class from the URLs of this classloader
 			Class<?> localClass = findClass(name);
+			loadedClassNames.add(localClass.getName());
 			if (resolve) {
 				resolveClass(localClass);
 			}

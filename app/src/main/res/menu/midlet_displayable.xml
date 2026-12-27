@@ -1,5 +1,12 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/action_studio_browser"
+        android:icon="@drawable/ic_action_browser"
+        android:title="@string/studio_browser_title" />
+    <item
+        android:id="@+id/action_studio_control"
+        android:title="@string/studio_control_title" />
+    <item
         android:id="@+id/action_exit_midlet"
         android:title="@string/exit" />
     <item
@@ -24,6 +31,18 @@
         <item
             android:id="@+id/action_limit_fps"
             android:title="@string/PREF_LIMIT_FPS" />
+
+        <item
+            android:id="@+id/action_game_speed"
+            android:title="@string/studio_game_speed_menu" />
+
+        <item
+            android:id="@+id/action_hold_overlay"
+            android:title="@string/studio_hold_overlay_menu" />
+
+        <item
+            android:id="@+id/action_record_video"
+            android:title="@string/studio_record_video_menu" />
 
         <item
             android:id="@+id/action_submenu_vk"

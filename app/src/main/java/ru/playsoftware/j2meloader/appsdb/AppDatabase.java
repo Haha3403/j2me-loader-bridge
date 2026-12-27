@@ -47,7 +47,7 @@ public abstract class AppDatabase extends RoomDatabase {
 	public abstract AppFolderDao appFolderDao();
 
 	@SuppressLint("RestrictedApi")
-	static synchronized AppDatabase open(String path) {
+	public static synchronized AppDatabase open(String path) {
 		File dbFile = new File(path);
 		boolean restored = DatabaseBackup.applyPendingRestore(dbFile);
 		AppDatabase database = create(path);

@@ -158,6 +158,60 @@ public class Form extends Screen {
 		this.listener = listener;
 	}
 
+	public String studioGetSummary() {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < items.size(); i++) {
+			Item item = items.get(i);
+			if (i > 0) sb.append(" | ");
+			String label = item.getLabel();
+			if (label != null && !label.isEmpty()) {
+				sb.append(label).append(": ");
+			}
+			if (item instanceof StringItem) {
+				String t = ((StringItem) item).getText();
+				if (t != null) sb.append(t);
+			} else if (item instanceof TextField) {
+				sb.append(((TextField) item).getString());
+			} else {
+				sb.append(item.getClass().getSimpleName());
+			}
+			if (sb.length() > 400) break;
+		}
+		return sb.toString();
+	}
+
+	public boolean studioSetFirstTextField(String text, boolean append) {
+		TextField fallback = null;
+		TextField focused = null;
+		for (Item item : items) {
+			if (item instanceof TextField) {
+				TextField tf = (TextField) item;
+				if (fallback == null) fallback = tf;
+				try {
+					View v = tf.getItemContentView();
+					if (v != null && v.hasFocus()) {
+						focused = tf;
+						break;
+					}
+				} catch (Throwable ignored) {
+				}
+			}
+		}
+		TextField target = focused != null ? focused : fallback;
+		if (target == null) {
+			return false;
+		}
+		String next = append ? (target.getString() + (text == null ? "" : text)) : (text == null ? "" : text);
+		target.setString(next);
+		if (listener != null) {
+			try {
+				listener.itemStateChanged(target);
+			} catch (Throwable ignored) {
+			}
+		}
+		return true;
+	}
+
 	public void notifyItemStateChanged(Item item) {
 		if (listener != null) {
 			listener.itemStateChanged(item);

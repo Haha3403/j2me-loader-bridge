@@ -38,7 +38,7 @@ jobs:
           APK=$(ls app/build/outputs/apk/open/debug/*.apk | head -1)
           test -n "$APK" && test -s "$APK"
           TAG="apk-modern-run-${GITHUB_RUN_ID}-1"
-          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "J2ME-Loader modern+bridge (run $GITHUB_RUN_ID)" --notes "Built from branch modern @ $GITHUB_SHA" || \
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "J2ME Forge VN (studio 1.9.2, run $GITHUB_RUN_ID)" --notes "Built from branch modern @ $GITHUB_SHA - J2ME Studio 1.9.2 renamed J2ME Forge VN (io.github.j2meloader.studio.vn), with WebView download fix" || \
           gh release upload "$TAG" "$APK" --clobber
           echo "APK=$APK" >> "$GITHUB_STEP_SUMMARY"
       - name: Diagnostics release (always, so failures are readable via the API)

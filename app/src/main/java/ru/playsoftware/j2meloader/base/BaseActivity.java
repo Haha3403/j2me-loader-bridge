@@ -37,8 +37,13 @@ public class BaseActivity extends AppCompatActivity {
 			);
 			View view = findViewById(android.R.id.content);
 			ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
-				Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-				v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+				Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+				Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+				v.setPadding(
+						Math.max(bars.left, ime.left),
+						bars.top,
+						Math.max(bars.right, ime.right),
+						Math.max(bars.bottom, ime.bottom));
 				return WindowInsetsCompat.CONSUMED;
 			});
 		}

@@ -1,4 +1,3 @@
-
 /*
  * Copyright 2015-2016 Nickolay Savchenko
  * Copyright 2017-2018 Nikita Shakarun
@@ -19,20 +18,25 @@
 package ru.playsoftware.j2meloader;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.ViewConfiguration;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
-import androidx.annotation.Nullable;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
 
@@ -43,6 +47,8 @@ import ru.playsoftware.j2meloader.applist.AppListModel;
 import ru.playsoftware.j2meloader.applist.AppsListFragment;
 import ru.playsoftware.j2meloader.base.BaseActivity;
 import ru.playsoftware.j2meloader.config.Config;
+import ru.playsoftware.j2meloader.studio.StudioBridgeServer;
+import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.PickDirResultContract;
 import ru.woesss.j2me.installer.InstallerDialog;
@@ -60,46 +66,127 @@ public class MainActivity extends BaseActivity {
 	private final ActivityResultLauncher<String> openDirLauncher = registerForActivityResult(
 			new PickDirResultContract(),
 			this::onPickDirResult);
+	private final ActivityResultLauncher<Intent> allFilesLauncher = registerForActivityResult(
+			new ActivityResultContracts.StartActivityForResult(),
+			result -> onAllFilesAccessResult());
 
 	private SharedPreferences preferences;
 	private AppListModel appListModel;
+	private boolean allFilesPromptShown;
+	private boolean waitingForAllFilesGrant;
 
 	@Override
 	public void onCreate(@Nullable Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.activity_main);
-		ru.playsoftware.j2meloader.bridge.Taskbar.attach(this, 0);
-		// BRIDGE PATCH (v12): big Perchance entry button on the game-list screen.
-		View perchanceBtn = findViewById(R.id.perchanceBtn);
-		if (perchanceBtn != null) {
-			perchanceBtn.setOnClickListener(v -> startActivity(new Intent(this,
-					ru.playsoftware.j2meloader.bridge.WebActivity.class)));
-		}
-		if (FileUtils.isExternalStorageLegacy()) {
-			permissionsLauncher.launch(STORAGE_PERMISSIONS);
-		}
 		appListModel = new ViewModelProvider(this).get(AppListModel.class);
-		if (savedInstanceState == null) {
-			Intent intent = getIntent();
-			Uri uri = null;
-			if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-				uri = intent.getData();
-			}
-			AppsListFragment fragment = AppsListFragment.newInstance(uri);
-			getSupportFragmentManager().beginTransaction()
-					.replace(R.id.container, fragment).commit();
-		}
 		preferences = PreferenceManager.getDefaultSharedPreferences(this);
 		if (!preferences.contains(PREF_TOOLBAR)) {
 			boolean enable = !ViewConfiguration.get(this).hasPermanentMenuKey();
 			preferences.edit().putBoolean(PREF_TOOLBAR, enable).apply();
 		}
-		boolean warningShown = preferences.getBoolean(PREF_STORAGE_WARNING_SHOWN, false);
-		if (!FileUtils.isExternalStorageLegacy() && !warningShown) {
-			showScopedStorageDialog();
-			preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();
+
+		StudioBridgeServer.ensureStarted(this);
+
+		if (savedInstanceState == null) {
+			Intent intent = getIntent();
+			Uri uri = null;
+			if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+				uri = intent.getData();
+				if (uri == null) {
+					String installPath = intent.getStringExtra(Constants.EXTRA_INSTALL_PATH);
+					if (!TextUtils.isEmpty(installPath)) {
+						File f = new File(installPath);
+						if (f.exists()) {
+							uri = Uri.fromFile(f);
+						}
+					}
+				}
+			}
+			AppsListFragment fragment = AppsListFragment.newInstance(uri);
+			getSupportFragmentManager().beginTransaction()
+					.replace(R.id.container, fragment).commit();
+		}
+
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			if (FileUtils.hasAllFilesAccess()) {
+				Config.refreshWorkDir(this);
+				checkAndCreateDirs();
+			} else if (!allFilesPromptShown) {
+				allFilesPromptShown = true;
+				showAllFilesAccessDialog();
+			}
+		} else {
+			if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+					== PackageManager.PERMISSION_GRANTED) {
+				checkAndCreateDirs();
+			} else {
+				permissionsLauncher.launch(STORAGE_PERMISSIONS);
+			}
+			boolean warningShown = preferences.getBoolean(PREF_STORAGE_WARNING_SHOWN, false);
+			if (!FileUtils.hasAllFilesAccess() && !warningShown) {
+				showScopedStorageDialog();
+				preferences.edit().putBoolean(PREF_STORAGE_WARNING_SHOWN, true).apply();
+			}
 		}
 		setVolumeControlStream(AudioManager.STREAM_MUSIC);
+	}
+
+	@Override
+	protected void onResume() {
+		super.onResume();
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && FileUtils.hasAllFilesAccess()) {
+			if (waitingForAllFilesGrant) {
+				onAllFilesAccessResult();
+			} else {
+				File extFilesDir = getExternalFilesDir(null);
+				if (extFilesDir != null && extFilesDir.getPath().equals(Config.getEmulatorDir())) {
+					Config.refreshWorkDir(this);
+					checkAndCreateDirs();
+				}
+			}
+		}
+	}
+
+	public void requestAllFilesAccess() {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+			return;
+		}
+		waitingForAllFilesGrant = true;
+		try {
+			Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+			intent.setData(Uri.parse("package:" + getPackageName()));
+			allFilesLauncher.launch(intent);
+		} catch (ActivityNotFoundException e) {
+			try {
+				allFilesLauncher.launch(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+			} catch (ActivityNotFoundException ignored) {
+				waitingForAllFilesGrant = false;
+			}
+		}
+	}
+
+	private void showAllFilesAccessDialog() {
+		new AlertDialog.Builder(this)
+				.setTitle(R.string.studio_all_files_title)
+				.setMessage(R.string.studio_all_files_message)
+				.setPositiveButton(R.string.studio_grant_now, (d, w) -> requestAllFilesAccess())
+				.setNegativeButton(R.string.studio_use_internal_temp, (d, w) -> checkAndCreateDirs())
+				.show();
+	}
+
+	private void onAllFilesAccessResult() {
+		if (!waitingForAllFilesGrant) {
+			return;
+		}
+		waitingForAllFilesGrant = false;
+		if (FileUtils.hasAllFilesAccess()) {
+			Config.refreshWorkDir(this);
+			checkAndCreateDirs();
+			Toast.makeText(this, getString(R.string.studio_all_files_granted, Config.getEmulatorDir()), Toast.LENGTH_LONG).show();
+		} else {
+			checkAndCreateDirs();
+		}
 	}
 
 	private void checkAndCreateDirs() {
@@ -186,12 +273,25 @@ public class MainActivity extends BaseActivity {
 			return;
 		}
 		preferences.edit().putString(PREF_EMULATOR_DIR, path).apply();
+		appListModel.onWorkDirReady();
 	}
 
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
+		if (intent == null) {
+			return;
+		}
 		Uri uri = intent.getData();
+		if (uri == null) {
+			String installPath = intent.getStringExtra(Constants.EXTRA_INSTALL_PATH);
+			if (!TextUtils.isEmpty(installPath)) {
+				File f = new File(installPath);
+				if (f.exists()) {
+					uri = Uri.fromFile(f);
+				}
+			}
+		}
 		if (uri != null) {
 			InstallerDialog.newInstance(uri).show(getSupportFragmentManager(), "installer");
 		}

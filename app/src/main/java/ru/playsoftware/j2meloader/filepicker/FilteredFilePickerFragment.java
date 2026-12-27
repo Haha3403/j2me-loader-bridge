@@ -16,13 +16,20 @@
 
 package ru.playsoftware.j2meloader.filepicker;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
+import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
+import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -38,10 +45,13 @@ import ru.playsoftware.j2meloader.R;
 
 public class FilteredFilePickerFragment extends FilePickerFragment {
 	private static final List<String> extList = Arrays.asList(".jad", ".jar", ".kjx");
-	private static final Stack<File> history = new Stack<>();
+	private final Stack<File> history = new Stack<>();
+	private final ActivityResultLauncher<Intent> allFilesLauncher = registerForActivityResult(
+			new ActivityResultContracts.StartActivityForResult(),
+			result -> onAllFilesAccessResult());
 
 	@Override
-	public void onAttach(Context context) {
+	public void onAttach(@NonNull Context context) {
 		super.onAttach(context);
 		if (history.empty()) {
 			history.push(Environment.getExternalStorageDirectory());
@@ -57,6 +67,65 @@ public class FilteredFilePickerFragment extends FilePickerFragment {
 				}
 			}
 		});
+	}
+
+	@Override
+	protected boolean hasPermission(@NonNull File path) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			if (Environment.isExternalStorageManager()) {
+				return true;
+			}
+			Context context = getContext();
+			if (context != null) {
+				String absPath = path.getAbsolutePath();
+				if (absPath.startsWith(context.getFilesDir().getAbsolutePath())) {
+					return true;
+				}
+				File extFilesDir = context.getExternalFilesDir(null);
+				if (extFilesDir != null && absPath.startsWith(extFilesDir.getAbsolutePath())) {
+					return true;
+				}
+			}
+			return false;
+		}
+		return super.hasPermission(path);
+	}
+
+	@Override
+	protected void handlePermission(@NonNull File path) {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			Context context = getContext();
+			if (context == null) {
+				return;
+			}
+			try {
+				Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+				intent.setData(Uri.parse("package:" + context.getPackageName()));
+				allFilesLauncher.launch(intent);
+			} catch (ActivityNotFoundException e) {
+				try {
+					allFilesLauncher.launch(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+				} catch (ActivityNotFoundException ignored) {
+					Toast.makeText(context, R.string.permission_request_failed, Toast.LENGTH_SHORT).show();
+					requireActivity().finish();
+				}
+			}
+			return;
+		}
+		super.handlePermission(path);
+	}
+
+	private void onAllFilesAccessResult() {
+		if (!isAdded()) {
+			return;
+		}
+		File target = mCurrentPath != null ? mCurrentPath : Environment.getExternalStorageDirectory();
+		if (hasPermission(target)) {
+			super.goToDir(target);
+		} else {
+			Toast.makeText(requireContext(), R.string.permission_request_failed, Toast.LENGTH_SHORT).show();
+			requireActivity().finish();
+		}
 	}
 
 	@NonNull

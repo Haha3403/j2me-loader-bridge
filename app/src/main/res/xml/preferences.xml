@@ -71,6 +71,60 @@
         android:icon="@drawable/ic_setting_backup"
         android:summary="@string/pref_backup_summary"
         android:title="@string/pref_backup" />
+    <PreferenceCategory android:title="@string/pref_category_studio_bridge">
+        <SwitchPreferenceCompat
+            android:key="pref_studio_bridge_enabled"
+            app:defaultValue="true"
+            android:title="@string/studio_bridge_enabled_label"
+            android:summary="@string/studio_bridge_enabled_summary" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_allow_perchance"
+            app:defaultValue="true"
+            android:title="@string/studio_allow_perchance_label"
+            android:summary="@string/studio_allow_perchance_summary" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_autopilot"
+            app:defaultValue="true"
+            android:title="@string/studio_autopilot_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_stay_in_browser"
+            app:defaultValue="true"
+            android:title="@string/studio_stay_in_browser_label"
+            android:summary="@string/studio_stay_in_browser_summary" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_keep_alive_browser"
+            app:defaultValue="true"
+            android:title="@string/studio_keep_alive_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_bg_service"
+            app:defaultValue="true"
+            android:title="@string/studio_bg_service_label"
+            android:summary="@string/studio_bg_service_summary" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_perm_files_read"
+            app:defaultValue="true"
+            android:title="@string/studio_perm_files_read_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_perm_files_write"
+            app:defaultValue="true"
+            android:title="@string/studio_perm_files_write_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_perm_ram_cache"
+            app:defaultValue="true"
+            android:title="@string/studio_perm_ram_cache_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_perm_input_screen"
+            app:defaultValue="true"
+            android:title="@string/studio_perm_input_screen_label" />
+        <SwitchPreferenceCompat
+            android:key="pref_studio_perm_rebuild_macro"
+            app:defaultValue="true"
+            android:title="@string/studio_perm_rebuild_macro_label" />
+        <Preference
+            android:key="pref_studio_open_control"
+            android:title="@string/studio_open_control_panel"
+            android:summary="@string/studio_open_control_panel_summary" />
+    </PreferenceCategory>
     <PreferenceCategory android:title="@string/pref_category_experimental">
         <SwitchPreferenceCompat
             android:key="pref_keyphone_switch"

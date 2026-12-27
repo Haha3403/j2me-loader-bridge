@@ -73,6 +73,7 @@ import ru.playsoftware.j2meloader.config.Config;
 import ru.playsoftware.j2meloader.config.ProfileModel;
 import ru.playsoftware.j2meloader.config.ProfilesManager;
 import ru.playsoftware.j2meloader.config.ShaderInfo;
+import ru.playsoftware.j2meloader.studio.StudioRuntimeLog;
 import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.FileUtils;
 import ru.playsoftware.j2meloader.util.IOUtils;
@@ -180,41 +181,54 @@ public class MicroLoader {
 			String title = v.substring(0, v.indexOf(',')).trim();
 			midlets.put(clazz, title);
 		}
+		StudioRuntimeLog.log(context, "INFO", "MicroLoader", "MIDlets discovered: " + midlets);
 		return midlets;
 	}
 
 	MIDlet loadMIDlet(String mainClass) throws ClassNotFoundException, InstantiationException,
 			IllegalAccessException, NoSuchMethodException, InvocationTargetException, IOException {
-		if (BuildConfig.FULL_EMULATOR) {
-			File dexSource = new File(appDir, Config.MIDLET_DEX_FILE);
-			File codeCacheDir = ContextCompat.getCodeCacheDir(context);
-			File dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);
-			if (dexOptDir.exists()) {
-				FileUtils.clearDirectory(dexOptDir);
-			} else if (!dexOptDir.mkdir()) {
-				throw new IOException("Can't create directory: [" + dexOptDir + ']');
+		try {
+			StudioRuntimeLog.log(context, "INFO", "MicroLoader", "Loading MIDlet class: " + mainClass + " (" + appDirName + ")");
+			if (BuildConfig.FULL_EMULATOR) {
+				File dexSource = new File(appDir, Config.MIDLET_DEX_FILE);
+				File codeCacheDir = ContextCompat.getCodeCacheDir(context);
+				File dexOptDir = new File(codeCacheDir, Config.DEX_OPT_CACHE_DIR);
+				if (dexOptDir.exists()) {
+					FileUtils.clearDirectory(dexOptDir);
+				} else if (!dexOptDir.mkdir()) {
+					throw new IOException("Can't create directory: [" + dexOptDir + ']');
+				}
+				File dexCache = new File(dexOptDir, appDirName);
+				FilesKt.copyTo(dexSource, dexCache, true, ConstantsKt.DEFAULT_BUFFER_SIZE);
+				if (!dexCache.setReadOnly()) {
+					throw new IOException("Can't set readOnly flag for dex cache file");
+				}
+				dexSource = dexCache;
+				ClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),
+						dexOptDir.getAbsolutePath(), context.getClassLoader(), appDir);
+				Log.i(TAG, "loadMIDletList main: " + mainClass + " from dex:" + dexSource.getPath());
+				//noinspection unchecked
+				Class<MIDlet> clazz = (Class<MIDlet>) loader.loadClass(mainClass);
+				Constructor<MIDlet> init = clazz.getDeclaredConstructor();
+				init.setAccessible(true);
+				return init.newInstance();
+			} else {
+				AppClassLoader.setDataDir(appDir);
+				//noinspection unchecked
+				Class<MIDlet> clazz = (Class<MIDlet>) Class.forName(mainClass);
+				Constructor<MIDlet> init = clazz.getDeclaredConstructor();
+				init.setAccessible(true);
+				return init.newInstance();
 			}
-			File dexCache = new File(dexOptDir, appDirName);
-			FilesKt.copyTo(dexSource, dexCache, true, ConstantsKt.DEFAULT_BUFFER_SIZE);
-			if (!dexCache.setReadOnly()) {
-				throw new IOException("Can't set readOnly flag for dex cache file");
-			}
-			dexSource = dexCache;
-			ClassLoader loader = new AppClassLoader(dexSource.getAbsolutePath(),
-					dexOptDir.getAbsolutePath(), context.getClassLoader(), appDir);
-			Log.i(TAG, "loadMIDletList main: " + mainClass + " from dex:" + dexSource.getPath());
-			//noinspection unchecked
-			Class<MIDlet> clazz = (Class<MIDlet>) loader.loadClass(mainClass);
-			Constructor<MIDlet> init = clazz.getDeclaredConstructor();
-			init.setAccessible(true);
-			return init.newInstance();
-		} else {
-			AppClassLoader.setDataDir(appDir);
-			//noinspection unchecked
-			Class<MIDlet> clazz = (Class<MIDlet>) Class.forName(mainClass);
-			Constructor<MIDlet> init = clazz.getDeclaredConstructor();
-			init.setAccessible(true);
-			return init.newInstance();
+		} catch (Throwable t) {
+			StudioRuntimeLog.logError(context, "MicroLoader", "Error loading MIDlet " + mainClass, t);
+			if (t instanceof ClassNotFoundException) throw (ClassNotFoundException) t;
+			if (t instanceof InstantiationException) throw (InstantiationException) t;
+			if (t instanceof IllegalAccessException) throw (IllegalAccessException) t;
+			if (t instanceof NoSuchMethodException) throw (NoSuchMethodException) t;
+			if (t instanceof InvocationTargetException) throw (InvocationTargetException) t;
+			if (t instanceof IOException) throw (IOException) t;
+			throw new IOException("Failed loading MIDlet: " + t, t);
 		}
 	}
 

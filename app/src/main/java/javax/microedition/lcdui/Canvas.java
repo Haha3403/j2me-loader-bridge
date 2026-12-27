@@ -129,6 +129,7 @@ public abstract class Canvas extends Displayable {
 	private static int backgroundColor;
 	private static int scaleRatio;
 	private static int fpsLimit;
+	private static volatile float speedMultiplier = 1.0f;
 	private static boolean screenshotRawMode;
 	private static int scaleType;
 	private static int screenGravity;
@@ -705,13 +706,32 @@ public abstract class Canvas extends Displayable {
 		requestFlushToScreen();
 	}
 
+	public static void setSpeedMultiplier(float multiplier) {
+		speedMultiplier = Math.max(0.25f, Math.min(5.0f, multiplier));
+	}
+
+	public static float getSpeedMultiplier() {
+		return speedMultiplier;
+	}
+
+	public static int getFpsLimit() {
+		return fpsLimit;
+	}
+
 	private void limitFps() {
-		if (fpsLimit <= 0) return;
+		int effectiveFps = fpsLimit;
+		float speed = speedMultiplier;
+		if (effectiveFps <= 0 && speed < 0.99f) {
+			effectiveFps = Math.max(10, Math.round(30f * speed));
+		} else if (effectiveFps > 0 && Math.abs(speed - 1.0f) > 0.01f) {
+			effectiveFps = Math.max(5, Math.min(240, Math.round(effectiveFps * speed)));
+		}
+		if (effectiveFps <= 0) return;
 		try {
-			long millis = (1000 / fpsLimit) - (System.currentTimeMillis() - lastFrameTime);
+			long millis = (1000L / effectiveFps) - (System.currentTimeMillis() - lastFrameTime);
 			if (millis > 0) Thread.sleep(millis);
 		} catch (InterruptedException e) {
-			e.printStackTrace();
+			Thread.currentThread().interrupt();
 		}
 		lastFrameTime = System.currentTimeMillis();
 	}

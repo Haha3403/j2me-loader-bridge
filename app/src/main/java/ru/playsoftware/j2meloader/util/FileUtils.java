@@ -19,6 +19,7 @@
 package ru.playsoftware.j2meloader.util;
 
 import android.content.Context;
+import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -28,6 +29,9 @@ import android.util.Log;
 
 import androidx.activity.result.contract.ActivityResultContract;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.nononsenseapps.filepicker.FilePickerActivity;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -210,12 +214,68 @@ public class FileUtils {
 		return "";
 	}
 
+	public static void writeText(File file, String content) throws IOException {
+		File parent = file.getParentFile();
+		if (parent != null && !parent.exists() && !parent.mkdirs()) {
+			throw new IOException("Can't create directory: " + parent);
+		}
+		FilesKt.writeText(file, content == null ? "" : content, Charset.forName("UTF-8"));
+	}
+
+	public static void syncDirectoryIncremental(File src, File dst) throws IOException {
+		if (src == null || !src.exists() || !src.isDirectory()) {
+			return;
+		}
+		if (!dst.exists() && !dst.mkdirs()) {
+			throw new IOException("Can't create dir: " + dst);
+		}
+		File[] srcFiles = src.listFiles();
+		if (srcFiles == null) {
+			return;
+		}
+		for (File s : srcFiles) {
+			File d = new File(dst, s.getName());
+			if (s.isDirectory()) {
+				syncDirectoryIncremental(s, d);
+			} else {
+				boolean same = d.isFile() && d.length() == s.length() && d.lastModified() == s.lastModified();
+				if (!same) {
+					if (d.exists() && !d.canWrite()) {
+						//noinspection ResultOfMethodCallIgnored
+						d.setWritable(true);
+					}
+					copyFileUsingChannel(s, d);
+					//noinspection ResultOfMethodCallIgnored
+					d.setLastModified(s.lastModified());
+				}
+			}
+		}
+		File[] dstFiles = dst.listFiles();
+		if (dstFiles != null) {
+			for (File d : dstFiles) {
+				File s = new File(src, d.getName());
+				if (!s.exists()) {
+					if (d.isDirectory()) {
+						deleteDirectory(d);
+					} else {
+						//noinspection ResultOfMethodCallIgnored
+						d.delete();
+					}
+				}
+			}
+		}
+	}
+
 	public static boolean initWorkDir(File dir) {
 		if ((dir.isDirectory() || dir.mkdirs()) && dir.canWrite()) {
 			//noinspection ResultOfMethodCallIgnored
 			new File(dir, Config.SHADERS_DIR).mkdir();
 			//noinspection ResultOfMethodCallIgnored
 			new File(dir, Config.SOUNDBANKS_DIR).mkdir();
+			//noinspection ResultOfMethodCallIgnored
+			new File(dir, Config.DOWNLOADS_DIR).mkdir();
+			//noinspection ResultOfMethodCallIgnored
+			new File(dir, Config.STUDIO_INBOX_DIR).mkdir();
 			try {
 				File nomedia = new File(dir, ".nomedia");
 				//noinspection ResultOfMethodCallIgnored
@@ -228,15 +288,43 @@ public class FileUtils {
 		return false;
 	}
 
+	public static boolean hasAllFilesAccess() {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			return Environment.isExternalStorageManager();
+		}
+		if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+			return Environment.isExternalStorageLegacy();
+		}
+		return true;
+	}
+
 	public static boolean isExternalStorageLegacy() {
-		return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Environment.isExternalStorageLegacy();
+		return hasAllFilesAccess();
 	}
 
 	public static ActivityResultContract<String, List<Uri>> getFilePicker() {
-		if (isExternalStorageLegacy()) {
-			return new PickFileResultContract();
-		} else {
-			return new SAFFileResultContract();
-		}
+		return new ActivityResultContract<>() {
+			private final PickFileResultContract pickFile = new PickFileResultContract();
+			private final SAFFileResultContract safFile = new SAFFileResultContract();
+
+			@NonNull
+			@Override
+			public Intent createIntent(@NonNull Context context, String input) {
+				if (isExternalStorageLegacy()) {
+					return pickFile.createIntent(context, input);
+				} else {
+					return safFile.createIntent(context, input);
+				}
+			}
+
+			@Nullable
+			@Override
+			public List<Uri> parseResult(int resultCode, @Nullable Intent intent) {
+				if (intent != null && intent.hasExtra(FilePickerActivity.EXTRA_PATHS)) {
+					return pickFile.parseResult(resultCode, intent);
+				}
+				return safFile.parseResult(resultCode, intent);
+			}
+		};
 	}
 }
