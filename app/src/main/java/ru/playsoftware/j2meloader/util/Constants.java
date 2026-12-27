@@ -28,6 +28,8 @@ public class Constants {
 	public static final String KEY_START_ARGUMENTS = "startArguments";
 	public static final String EXTRA_INSTALL_PATH = "studio_install_path";
 	public static final String EXTRA_STAY_IN_BROWSER = "studio_stay_in_browser";
+	public static final String EXTRA_VN_FORGE_MODE = "vn_forge_mode";
+	public static final String EXTRA_VN_TAB = "vn_tab";
 
 	public static final String PREF_APP_SORT = "pref_app_sort";
 	public static final String PREF_APPS_VIEW = "pref_apps_view";
