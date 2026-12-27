@@ -1,9 +1,8 @@
 name: apk-emulator-test
 # Installs a released APK on an Android emulator in CI, launches it,
 # screenshots the UI and publishes the shots as a release (no manual download needed).
-# v5: straight-line script (no if/for download fallback), diag markers around
-# every step, heartbeat file, trap on exit. Default release tag updated to the
-# first build made in this (Haha3403) repo.
+# v6: hardcode TAG/PKG (inputs context was empty on push), exec-redirect all
+# script output into diag.txt for a full trace, drop -camera-back none option.
 on:
   push:
     branches: [test/emulator]
@@ -58,28 +57,28 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-boot-timeout: 300
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
           script: |
             set +e
+            set -x
             mkdir -p apk shots
-            date -u > shots/diag.txt
-            echo "SCRIPT START" >> shots/diag.txt
-            trap 'echo "SCRIPT EXIT rc=$?" >> shots/diag.txt' EXIT
+            exec > shots/diag.txt 2>&1
+            date -u
+            echo "SCRIPT START v6"
+            trap 'echo "SCRIPT EXIT rc=$?"' EXIT
             (while true; do date +%T >> shots/heartbeat.txt; sleep 2; done) >/dev/null 2>&1 &
-            TAG="${{ inputs.release_tag }}"
-            PKG="${{ inputs.package_name }}"
-            if [ -z "$TAG" ]; then TAG="apk-modern-run-52051856686-1"; fi
-            if [ -z "$PKG" ]; then PKG="io.github.j2meloader.studio.vn.debug"; fi
-            echo "TAG=$TAG PKG=$PKG" >> shots/diag.txt
-            adb wait-for-device >> shots/diag.txt 2>&1
-            echo "wait-device done" >> shots/diag.txt
-            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk >> shots/diag.txt 2>&1
-            echo "download rc=$?" >> shots/diag.txt
-            ls -lh apk >> shots/diag.txt 2>&1
+            TAG="apk-modern-run-52051856686-1"
+            PKG="io.github.j2meloader.studio.vn.debug"
+            echo "TAG=$TAG PKG=$PKG"
+            adb wait-for-device
+            echo "wait-device done"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk
+            echo "download rc=$?"
+            ls -lh apk
             APK=$(ls apk/*.apk 2>/dev/null | head -1)
-            echo "APK=$APK" >> shots/diag.txt
+            echo "APK=$APK"
             adb install -r "$APK" 2>&1 | tee shots/install.log
-            echo "install done" >> shots/diag.txt
+            echo "install done"
             for P in android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE android.permission.CAMERA android.permission.RECORD_AUDIO android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.POST_NOTIFICATIONS; do adb shell pm grant "$PKG" "$P" || true; done
             adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
             adb shell cmd appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
@@ -95,7 +94,7 @@ jobs:
             adb pull /sdcard/shot2-main.png shots/ || true
             adb shell pidof "$PKG" > shots/pid.txt || echo "NOT RUNNING" > shots/pid.txt
             adb logcat -d -t 400 > shots/logcat.txt || true
-            ls -lh shots >> shots/diag.txt 2>&1
+            ls -lh shots
             exit 0
 
       - name: Publish screenshots to a Release
