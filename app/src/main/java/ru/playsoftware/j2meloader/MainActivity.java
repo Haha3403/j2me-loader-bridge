@@ -117,7 +117,9 @@ public class MainActivity extends BaseActivity {
 		if (savedInstanceState == null && storageReady && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
 			Config.refreshWorkDir(this);
 			startActivity(new Intent(this, ru.playsoftware.j2meloader.studio.StudioBrowserActivity.class)
-					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+			finish();
+			return;
 		}
 
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
