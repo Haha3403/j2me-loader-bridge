@@ -729,6 +729,10 @@ public final class StudioBridgeServer {
 						return forwardToMidlet("GET", "/status", null);
 					case "/midlet/screenshot":
 						return forwardToMidlet("GET", "/screenshot", null);
+					case "/midlet/frame":
+						return forwardToMidlet("POST", "/frame", body.toString(), 4000);
+					case "/midlet/user_touch":
+						return forwardToMidlet("POST", "/user_touch", body.toString(), 4000);
 					case "/midlet/key":
 						return forwardToMidlet("POST", "/key", body.toString(), 15000);
 					case "/midlet/touch":
@@ -948,6 +952,8 @@ public final class StudioBridgeServer {
 				}
 				return null;
 			case "/midlet/screenshot":
+			case "/midlet/frame":
+			case "/midlet/user_touch":
 			case "/midlet/key":
 			case "/midlet/type_text":
 			case "/midlet/touch":
