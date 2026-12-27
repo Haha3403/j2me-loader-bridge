@@ -100,9 +100,10 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	// ==== VN2: single-screen bottom tabs (Chat=Perchance frame / Preview / Files / Notes) ====
 	private FrameLayout vn2Panels;
 	private LinearLayout vn2PreviewPanel;
-	private LinearLayout vn2FilesPanel;
+	private StudioFilePanel vn2FilesPanel;
+	private LinearLayout vn2ChatBar;
+	private Button vn2AiButton;
 	private LinearLayout vn2NotesPanel;
-	private LinearLayout vn2FilesList;
 	private LinearLayout vn2NotesList;
 	private TextView vn2NotesProgress;
 	private TextView vn2NotesPath;
@@ -317,12 +318,14 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			if (content == null || content.getChildCount() == 0) return;
 			ViewGroup root = (ViewGroup) content.getChildAt(0);
 			vn2Panels = new FrameLayout(this);
-			FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-			pp.topMargin = vn2dp(85);
-			pp.bottomMargin = vn2dp(102);
-			root.addView(vn2Panels, pp);
+			ViewGroup stage = (ViewGroup) webTabContainer.getParent();
+			((FrameLayout.LayoutParams) webTabContainer.getLayoutParams()).topMargin = vn2dp(48);
+			vn2ChatBar = new LinearLayout(this);
+			stage.addView(vn2ChatBar, new FrameLayout.LayoutParams(-1, vn2dp(48)));
+			stage.addView(vn2Panels, new FrameLayout.LayoutParams(-1, -1));
+			((View) btnEmergencyStop.getParent()).bringToFront();
 			vn2PreviewPanel = buildVn2PreviewPanel();
-			vn2FilesPanel = buildVn2FilesPanel();
+			vn2FilesPanel = new StudioFilePanel(this, this::vn2Install, () -> vn2ImportLauncher.launch(new String[]{"*/*"}));
 			vn2NotesPanel = buildVn2NotesPanel();
 			vn2Panels.addView(vn2PreviewPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 			vn2Panels.addView(vn2FilesPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -336,6 +339,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(56));
 			ViewGroup linear = (ViewGroup) root.getChildAt(0);
 			linear.addView(bar, bp);
+			vn2BuildHeader((LinearLayout) linear);
 			String[] icons = {"\uD83D\uDCAC", "\uD83D\uDC41", "\uD83D\uDCC1", "\u25CE"};
 			String[] labels = {"Chat", "Xem trước", "Thư mục", "Ghi chú"};
 			for (int i = 0; i < 4; i++) {
@@ -380,7 +384,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			if (j < vn2TabIcons.size()) vn2TabIcons.get(j).setTextColor(col);
 			if (j < vn2TabLabels.size()) vn2TabLabels.get(j).setTextColor(col);
 		}
-		if (idx == 2) refreshVn2Files();
+		if (idx == 2) vn2FilesPanel.refresh();
 		if (idx == 3) refreshVn2Notes();
 	}
 
@@ -417,100 +421,122 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		return p;
 	}
 
-	private LinearLayout buildVn2FilesPanel() {
-		LinearLayout p = new LinearLayout(this);
-		p.setOrientation(LinearLayout.VERTICAL);
-		p.setBackgroundColor(Color.parseColor("#FF12141A"));
-		p.setPadding(vn2dp(12), vn2dp(12), vn2dp(12), vn2dp(12));
-		p.addView(vn2Text("Thư mục dự án & file AI đã tải", 17, Color.WHITE));
-		Button refresh = new Button(this);
-		refresh.setText("Làm mới danh sách");
-		refresh.setAllCaps(false);
-		LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		rp.topMargin = vn2dp(8);
-		p.addView(refresh, rp);
-		refresh.setOnClickListener(v -> refreshVn2Files());
-		ScrollView sv = new ScrollView(this);
-		LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-		svp.topMargin = vn2dp(8);
-		p.addView(sv, svp);
-		vn2FilesList = new LinearLayout(this);
-		vn2FilesList.setOrientation(LinearLayout.VERTICAL);
-		sv.addView(vn2FilesList);
-		return p;
-	}
-
-	private String vn2Size(long bytes) {
-		if (bytes < 1024) return bytes + " B";
-		if (bytes < 1024 * 1024) return Math.round(bytes / 1024.0) + " KB";
-		return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
-	}
-
-	private void vn2AddSection(String title) {
-		TextView tv = vn2Text(title, 13, Color.parseColor("#80CBC4"));
-		tv.setTypeface(Typeface.DEFAULT_BOLD);
-		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		lp.topMargin = vn2dp(12);
-		lp.bottomMargin = vn2dp(4);
-		vn2FilesList.addView(tv, lp);
-	}
-
-	private void vn2AddFileRows(File dir, int depth) {
-		if (dir == null || depth > 1 || vn2FilesList.getChildCount() > 150) return;
-		File[] files = dir.listFiles();
-		if (files == null || files.length == 0) {
-			vn2FilesList.addView(vn2Text("(trống)", 12, Color.parseColor("#78909C")));
-			return;
-		}
-		java.util.List<File> list = new ArrayList<>();
-		Collections.addAll(list, files);
-		Collections.sort(list, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-		for (File f : list) {
-			if (vn2FilesList.getChildCount() > 150) return;
-			String row = (f.isDirectory() ? "▸ " : "• ") + f.getName() + (f.isDirectory() ? "" : ("  ·  " + vn2Size(f.length())));
-			TextView tv = vn2Text(row, 12, Color.WHITE);
-			tv.setPadding(vn2dp(4), vn2dp(5), vn2dp(4), vn2dp(5));
-			final String fname = f.getName();
-			final String fpath = f.getAbsolutePath();
-			tv.setOnClickListener(v -> {
-				String lower = fname.toLowerCase(Locale.US);
-				if (!f.isDirectory() && (lower.endsWith(".jar") || lower.endsWith(".jad") || lower.endsWith(".kjx"))) {
-					try {
-						Intent installIntent = new Intent(this, MainActivity.class);
-						installIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-						installIntent.putExtra("studio_install_path", fpath);
-						startActivity(installIntent);
-					} catch (Exception e) {
-						Toast.makeText(this, fname, Toast.LENGTH_SHORT).show();
+	private final ActivityResultLauncher<String[]> vn2ImportLauncher = registerForActivityResult(
+			new ActivityResultContracts.OpenMultipleDocuments(),
+			uris -> {
+				if (uris == null || vn2FilesPanel == null) return;
+				File target = vn2FilesPanel.currentDir();
+				bgExecutor.execute(() -> {
+					int ok = 0;
+					for (Uri uri : uris) {
+						if (vn2Import(uri, target)) ok++;
 					}
-				} else {
-					Toast.makeText(this, fname, Toast.LENGTH_SHORT).show();
-				}
+					final int count = ok;
+					runOnUiThread(() -> {
+						Toast.makeText(this, "Đã nhập " + count + "/" + uris.size() + " file", Toast.LENGTH_SHORT).show();
+						vn2FilesPanel.refresh();
+					});
+				});
 			});
-			vn2FilesList.addView(tv);
-			if (f.isDirectory() && depth == 0) vn2AddFileRows(f, depth + 1);
+
+	private boolean vn2Import(Uri uri, File target) {
+		String name = null;
+		try (android.database.Cursor c = getContentResolver().query(uri,
+				new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+			if (c != null && c.moveToFirst()) name = c.getString(0);
+		} catch (Exception ignored) {
+		}
+		if (name == null) name = "file-" + System.currentTimeMillis();
+		File out = new File(target, new File(name).getName());
+		for (int i = 1; out.exists(); i++) out = new File(target, i + "-" + new File(name).getName());
+		try (InputStream in = getContentResolver().openInputStream(uri);
+			 FileOutputStream os = new FileOutputStream(out)) {
+			byte[] buf = new byte[65536];
+			for (int n; (n = in.read(buf)) > 0; ) os.write(buf, 0, n);
+			return true;
+		} catch (Exception e) {
+			Log.e(TAG, "vn2Import failed", e);
+			return false;
 		}
 	}
 
-	private void refreshVn2Files() {
-		if (vn2FilesList == null) return;
-		vn2FilesList.removeAllViews();
-		vn2AddSection("GAME MẶC ĐỊNH & FILE GỐC (J2ME-Studio/downloads + studio/goc) — chạm .jar để cài");
-		try {
-			vn2AddFileRows(new File(Config.getDownloadsDir()), 0);
-		} catch (Exception ignored) {
+	private void vn2Install(File f) {
+		Intent i = new Intent(this, MainActivity.class);
+		i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+		i.putExtra("studio_install_path", f.getAbsolutePath());
+		startActivity(i);
+	}
+
+	// Thanh tren gon: ten app, cong tac AI, menu. Nut Dung noi san co duoc giu nguyen.
+	private void vn2BuildHeader(LinearLayout main) {
+		for (int i = 0; i < 2; i++) main.getChildAt(i).setVisibility(View.GONE);
+		LinearLayout head = new LinearLayout(this);
+		head.setGravity(Gravity.CENTER_VERTICAL);
+		head.setPadding(vn2dp(12), 0, vn2dp(4), 0);
+		head.addView(vn2Text("Forge VN", 17, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1f));
+		vn2AiButton = new Button(this);
+		vn2AiButton.setAllCaps(false);
+		vn2AiButton.setOnClickListener(v -> btnChatAutoPilot.performClick());
+		head.addView(vn2AiButton);
+		Button more = new Button(this);
+		more.setText("⋯");
+		more.setOnClickListener(this::vn2ShowMenu);
+		head.addView(more, new LinearLayout.LayoutParams(vn2dp(52), -2));
+		main.addView(head, 0, new LinearLayout.LayoutParams(-1, vn2dp(50)));
+		vn2SyncHeader();
+	}
+
+	private void vn2SyncHeader() {
+		if (vn2AiButton != null) {
+			vn2AiButton.setText(StudioPreferences.isAutoPilotEnabled(this) ? "AI đang bật" : "AI đang tắt");
 		}
-		try {
-			vn2AddFileRows(StageManager.getStudioGocDir(), 0);
-		} catch (Exception ignored) {
+	}
+
+	private void vn2ShowMenu(View anchor) {
+		android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
+		String[] names = {"Tải lại trang", "Chuyển sang game", "Cấp quyền cho trang", "Bảng điều khiển",
+				"Mục tiêu", "Nhóm AI", "Thông báo & phê duyệt: " + btnHudNotices.getText(), "Màn đen", "Hiện/ẩn thanh địa chỉ"};
+		int[] ids = {R.id.btn_web_reload, R.id.btn_switch_game, R.id.btn_site_auth, R.id.btn_studio_panel,
+				R.id.btn_hud_goal, R.id.btn_hud_team, R.id.btn_hud_notices, R.id.btn_hud_blackout, 0};
+		for (int i = 0; i < names.length; i++) m.getMenu().add(0, i, i, names[i]);
+		m.setOnMenuItemClickListener(item -> {
+			int id = ids[item.getItemId()];
+			if (id != 0) {
+				findViewById(id).performClick();
+			} else {
+				View bar = (View) etUrl.getParent();
+				bar.setVisibility(bar.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+			}
+			return true;
+		});
+		m.show();
+	}
+
+	private void vn2RenderChatBar() {
+		if (vn2ChatBar == null) return;
+		vn2ChatBar.removeAllViews();
+		int n = 0;
+		for (TabSession s : tabs.values()) {
+			Button b = new Button(this);
+			b.setAllCaps(false);
+			b.setText("Chat " + (++n));
+			boolean on = s.agentId.equals(userFocusedTabId);
+			b.setTextColor(Color.parseColor(on ? "#4DA3FF" : "#B0BEC5"));
+			b.setOnClickListener(v -> focusUserTab(s.agentId));
+			b.setOnLongClickListener(v -> {
+				new AlertDialog.Builder(this).setTitle("Đóng cuộc chat này?")
+						.setPositiveButton("Đóng chat", (d, w) -> closeTab(s.agentId))
+						.setNegativeButton("Giữ lại", null).show();
+				return true;
+			});
+			vn2ChatBar.addView(b);
 		}
-		vn2AddSection("AI ĐÃ TẢI VỀ (thư mục riêng của app)");
-		File ext = getExternalFilesDir(null);
-		if (ext != null) vn2AddFileRows(ext, 0);
-		vn2AddSection("DOWNLOAD");
-		try {
-			vn2AddFileRows(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), 0);
-		} catch (Exception ignored) {
+		if (n < 2) {
+			Button add = new Button(this);
+			add.setAllCaps(false);
+			add.setText("+ Thêm AI");
+			add.setOnClickListener(v -> findViewById(R.id.btn_add_ai_tab).performClick());
+			vn2ChatBar.addView(add);
 		}
 	}
 
@@ -931,6 +957,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	}
 
 	private void rebuildTabChips() {
+		vn2RenderChatBar();
 		if (llTabChips == null) {
 			return;
 		}
@@ -1733,6 +1760,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	}
 
 	private void refreshUiState() {
+		vn2SyncHeader();
 		TabSession focused = getFocusedTab();
 		String url = focused != null ? focused.webView.getUrl() : "";
 		boolean siteAllowed = StudioPreferences.isBridgeEnabled(this) && StudioPreferences.isUrlAllowed(this, url);

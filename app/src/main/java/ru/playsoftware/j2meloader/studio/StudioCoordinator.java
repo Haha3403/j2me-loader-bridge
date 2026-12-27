@@ -1342,6 +1342,7 @@ public final class StudioCoordinator {
 				+ "Quyen hien tai: " + (isCtrl ? "CHI HUY (duoc sua file/ram/dieu khien)" : "HO TRO (chi doc/kiem tra; khong dung file bi khoa)") + "\n"
 				+ "Muc tieu chung: " + goal + "\n"
 				+ "GHI CHU & MUC TIEU CUA USER (tab Ghi chu tren app): file `" + notesPath + "` (ten file: j2me-forge-vn-notes.txt). TRUOC KHI LAM BAT CU GI, hay doc noi dung ghi chu duoi day (dong dang: done\\ttitle\\tbody, 1=da xong). Neu muon doc/cap nhat: dung J2MEBridge files.read/files.write hoac loopback /files/read+write. Cap nhat tien do thi ghi lai file nay, giu nguyen dinh dang.\n"
+				+ "KHO TAI NGUYEN: user nhap game/script vao thu muc `tai-nguyen/`. Dung files/list va files/read voi duong dan `tai-nguyen/...` de lay.\n"
 				+ "--- NOI DUNG GHI CHU HIEN TAI ---\n" + (notesText.isEmpty() ? "(chua co ghi chu nao)" : notesText) + "\n--- HET GHI CHU ---\n"
 				+ (initialTask != null && !initialTask.isEmpty() ? ("Nhiem vu rieng: " + initialTask + "\n") : "")
 				+ "Cau noi da nhung san: `window.J2MEBridge` | HTTPS ao `" + StudioPreferences.VIRTUAL_BRIDGE_ORIGIN
