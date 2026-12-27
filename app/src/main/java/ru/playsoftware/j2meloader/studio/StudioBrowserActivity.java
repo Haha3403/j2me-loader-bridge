@@ -25,6 +25,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -387,7 +388,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		p.addView(vn2Text("Thư mục dự án & file AI đã tải", 17, Color.WHITE));
 		Button refresh = new Button(this);
 		refresh.setText("Làm mới danh sách");
-		refresh.setTextAllCaps(false);
+		refresh.setAllCaps(false);
 		LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 		rp.topMargin = vn2dp(8);
 		p.addView(refresh, rp);
@@ -522,7 +523,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		p.addView(vn2NoteBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 		Button add = new Button(this);
 		add.setText("+ Thả ghi chú mới vào đây");
-		add.setTextAllCaps(false);
+		add.setAllCaps(false);
 		LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 		alp.topMargin = vn2dp(6);
 		p.addView(add, alp);
@@ -589,7 +590,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 				card.addView(body);
 			}
 			TextView foot = vn2Text("AI mới sẽ tự đọc", 10, Color.parseColor("#78909C"));
-			foot.setTypeface(Typeface.DEFAULT_OBLIQUE);
+			foot.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.ITALIC));
 			card.addView(foot);
 			vn2NotesList.addView(card, cp);
 		}
