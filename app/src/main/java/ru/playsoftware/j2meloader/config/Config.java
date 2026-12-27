@@ -203,6 +203,8 @@ public class Config {
 			intent.putExtra(KEY_EXTERNAL_APP_PATH, path);
 			intent.putExtra(KEY_START_ARGUMENTS, arguments);
 			intent.putExtra(EXTRA_STAY_IN_BROWSER, stayInBrowser);
+			intent.putExtra(EXTRA_VN_FORGE_MODE, true);
+			intent.putExtra(EXTRA_VN_TAB, 1);
 			context.startActivity(intent);
 		}
 	}
