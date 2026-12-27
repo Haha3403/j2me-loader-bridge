@@ -9,14 +9,18 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -35,6 +39,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -56,10 +61,13 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +95,21 @@ import ru.playsoftware.j2meloader.util.FileUtils;
 public class StudioBrowserActivity extends BaseActivity implements StudioCoordinator.CoordinatorListener {
 	private static final String TAG = "StudioBrowserActivity";
 	public static final String EXTRA_URL = "extra_url";
+
+	// ==== VN2: single-screen bottom tabs (Chat=Perchance frame / Preview / Files / Notes) ====
+	private FrameLayout vn2Panels;
+	private LinearLayout vn2PreviewPanel;
+	private LinearLayout vn2FilesPanel;
+	private LinearLayout vn2NotesPanel;
+	private LinearLayout vn2FilesList;
+	private LinearLayout vn2NotesList;
+	private TextView vn2NotesProgress;
+	private TextView vn2NotesPath;
+	private EditText vn2NoteTitle;
+	private EditText vn2NoteBody;
+	private final java.util.List<View> vn2TabViews = new ArrayList<>();
+	private final java.util.List<TextView> vn2TabIcons = new ArrayList<>();
+	private final java.util.List<TextView> vn2TabLabels = new ArrayList<>();
 
 	private static final class TabSession {
 		final String agentId;
@@ -238,6 +261,348 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		}
 	};
 
+	// ==== VN2 tabs implementation (added: Chat=Perchance frame / Preview / Files / Notes) ====
+	private int vn2dp(int dp) {
+		return Math.round(dp * getResources().getDisplayMetrics().density);
+	}
+
+	private File vn2NotesFile() {
+		File dir = getExternalFilesDir(null);
+		if (dir == null) dir = getFilesDir();
+		return new File(dir, "j2me-forge-vn-notes.txt");
+	}
+
+	private void setupVn2Tabs() {
+		try {
+			if (btnToggleChat != null) btnToggleChat.setVisibility(View.GONE);
+			ViewGroup content = findViewById(android.R.id.content);
+			if (content == null || content.getChildCount() == 0) return;
+			ViewGroup root = (ViewGroup) content.getChildAt(0);
+			root.setPadding(0, 0, 0, vn2dp(56));
+			vn2Panels = new FrameLayout(this);
+			FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+			pp.topMargin = vn2dp(85);
+			pp.bottomMargin = vn2dp(102);
+			root.addView(vn2Panels, pp);
+			vn2PreviewPanel = buildVn2PreviewPanel();
+			vn2FilesPanel = buildVn2FilesPanel();
+			vn2NotesPanel = buildVn2NotesPanel();
+			vn2Panels.addView(vn2PreviewPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			vn2Panels.addView(vn2FilesPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			vn2Panels.addView(vn2NotesPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+			vn2PreviewPanel.setVisibility(View.GONE);
+			vn2FilesPanel.setVisibility(View.GONE);
+			vn2NotesPanel.setVisibility(View.GONE);
+			LinearLayout bar = new LinearLayout(this);
+			bar.setOrientation(LinearLayout.HORIZONTAL);
+			bar.setBackgroundColor(Color.parseColor("#1C1C1C"));
+			FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(56));
+			bp.gravity = Gravity.BOTTOM;
+			root.addView(bar, bp);
+			String[] icons = {"\uD83D\uDCAC", "\uD83D\uDC41", "\uD83D\uDCC1", "\u25CE"};
+			String[] labels = {"Chat", "Xem trước", "Thư mục", "Ghi chú"};
+			for (int i = 0; i < 4; i++) {
+				final int ti = i;
+				LinearLayout tab = new LinearLayout(this);
+				tab.setOrientation(LinearLayout.VERTICAL);
+				tab.setGravity(Gravity.CENTER);
+				tab.setClickable(true);
+				LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+				TextView iconTv = new TextView(this);
+				iconTv.setText(icons[i]);
+				iconTv.setTextSize(18);
+				iconTv.setGravity(Gravity.CENTER);
+				TextView labelTv = new TextView(this);
+				labelTv.setText(labels[i]);
+				labelTv.setTextSize(10);
+				labelTv.setGravity(Gravity.CENTER);
+				tab.addView(iconTv);
+				tab.addView(labelTv);
+				tab.setOnClickListener(v -> showVn2Tab(ti));
+				bar.addView(tab, tp);
+				vn2TabViews.add(tab);
+				vn2TabIcons.add(iconTv);
+				vn2TabLabels.add(labelTv);
+			}
+			showVn2Tab(0);
+		} catch (Exception e) {
+			Log.e(TAG, "setupVn2Tabs failed", e);
+		}
+	}
+
+	private void showVn2Tab(int idx) {
+		if (webTabContainer != null) webTabContainer.setVisibility(idx == 0 ? View.VISIBLE : View.INVISIBLE);
+		if (vn2PreviewPanel != null) vn2PreviewPanel.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+		if (vn2FilesPanel != null) vn2FilesPanel.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
+		if (vn2NotesPanel != null) vn2NotesPanel.setVisibility(idx == 3 ? View.VISIBLE : View.GONE);
+		for (int j = 0; j < vn2TabViews.size(); j++) {
+			boolean active = (j == idx);
+			vn2TabViews.get(j).setBackgroundColor(active ? Color.parseColor("#263238") : Color.TRANSPARENT);
+			int col = active ? Color.parseColor("#4DA3FF") : Color.parseColor("#B0BEC5");
+			if (j < vn2TabIcons.size()) vn2TabIcons.get(j).setTextColor(col);
+			if (j < vn2TabLabels.size()) vn2TabLabels.get(j).setTextColor(col);
+		}
+		if (idx == 2) refreshVn2Files();
+		if (idx == 3) refreshVn2Notes();
+	}
+
+	private TextView vn2Text(String text, int sizeSp, int color) {
+		TextView tv = new TextView(this);
+		tv.setText(text);
+		tv.setTextSize(sizeSp);
+		tv.setTextColor(color);
+		return tv;
+	}
+
+	private LinearLayout buildVn2PreviewPanel() {
+		LinearLayout p = new LinearLayout(this);
+		p.setOrientation(LinearLayout.VERTICAL);
+		p.setBackgroundColor(Color.parseColor("#FF12141A"));
+		p.setPadding(vn2dp(12), vn2dp(12), vn2dp(12), vn2dp(12));
+		p.addView(vn2Text("Xem trước game", 17, Color.WHITE));
+		TextView hint = vn2Text("Game đang chạy ở màn hình MIDlet. Dùng bàn phím bên dưới để điều khiển (mũi tên di chuyển, OK là phím giữa, L/R là phím mềm).", 12, Color.parseColor("#B0BEC5"));
+		LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		hp.topMargin = vn2dp(6);
+		p.addView(hint, hp);
+		if (layoutMiniPad != null) {
+			ViewParent parent = layoutMiniPad.getParent();
+			if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(layoutMiniPad);
+			LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(52));
+			padLp.topMargin = vn2dp(14);
+			p.addView(layoutMiniPad, padLp);
+			layoutMiniPad.setVisibility(View.VISIBLE);
+		}
+		TextView hint2 = vn2Text("Bấm nút chuyển game ở thanh dưới cùng (nút nổi màu hồng) để xem game toàn màn hình.", 12, Color.parseColor("#80CBC4"));
+		LinearLayout.LayoutParams h2p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		h2p.topMargin = vn2dp(14);
+		p.addView(hint2, h2p);
+		return p;
+	}
+
+	private LinearLayout buildVn2FilesPanel() {
+		LinearLayout p = new LinearLayout(this);
+		p.setOrientation(LinearLayout.VERTICAL);
+		p.setBackgroundColor(Color.parseColor("#FF12141A"));
+		p.setPadding(vn2dp(12), vn2dp(12), vn2dp(12), vn2dp(12));
+		p.addView(vn2Text("Thư mục dự án & file AI đã tải", 17, Color.WHITE));
+		Button refresh = new Button(this);
+		refresh.setText("Làm mới danh sách");
+		refresh.setTextAllCaps(false);
+		LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		rp.topMargin = vn2dp(8);
+		p.addView(refresh, rp);
+		refresh.setOnClickListener(v -> refreshVn2Files());
+		ScrollView sv = new ScrollView(this);
+		LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+		svp.topMargin = vn2dp(8);
+		p.addView(sv, svp);
+		vn2FilesList = new LinearLayout(this);
+		vn2FilesList.setOrientation(LinearLayout.VERTICAL);
+		sv.addView(vn2FilesList);
+		return p;
+	}
+
+	private String vn2Size(long bytes) {
+		if (bytes < 1024) return bytes + " B";
+		if (bytes < 1024 * 1024) return Math.round(bytes / 1024.0) + " KB";
+		return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+	}
+
+	private void vn2AddSection(String title) {
+		TextView tv = vn2Text(title, 13, Color.parseColor("#80CBC4"));
+		tv.setTypeface(Typeface.DEFAULT_BOLD);
+		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		lp.topMargin = vn2dp(12);
+		lp.bottomMargin = vn2dp(4);
+		vn2FilesList.addView(tv, lp);
+	}
+
+	private void vn2AddFileRows(File dir, int depth) {
+		if (dir == null || depth > 1 || vn2FilesList.getChildCount() > 150) return;
+		File[] files = dir.listFiles();
+		if (files == null || files.length == 0) {
+			vn2FilesList.addView(vn2Text("(trống)", 12, Color.parseColor("#78909C")));
+			return;
+		}
+		java.util.List<File> list = new ArrayList<>();
+		Collections.addAll(list, files);
+		Collections.sort(list, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+		for (File f : list) {
+			if (vn2FilesList.getChildCount() > 150) return;
+			String row = (f.isDirectory() ? "▸ " : "• ") + f.getName() + (f.isDirectory() ? "" : ("  ·  " + vn2Size(f.length())));
+			TextView tv = vn2Text(row, 12, Color.WHITE);
+			tv.setPadding(vn2dp(4), vn2dp(5), vn2dp(4), vn2dp(5));
+			final String fname = f.getName();
+			tv.setOnClickListener(v -> Toast.makeText(this, fname, Toast.LENGTH_SHORT).show());
+			vn2FilesList.addView(tv);
+			if (f.isDirectory() && depth == 0) vn2AddFileRows(f, depth + 1);
+		}
+	}
+
+	private void refreshVn2Files() {
+		if (vn2FilesList == null) return;
+		vn2FilesList.removeAllViews();
+		vn2AddSection("AI ĐÃ TẢI VỀ (thư mục riêng của app)");
+		File ext = getExternalFilesDir(null);
+		if (ext != null) vn2AddFileRows(ext, 0);
+		vn2AddSection("DOWNLOAD");
+		try {
+			vn2AddFileRows(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), 0);
+		} catch (Exception ignored) {
+		}
+	}
+
+	private File vn2NotesFilePath() {
+		return vn2NotesFile();
+	}
+
+	private java.util.List<String[]> loadVn2Notes() {
+		java.util.List<String[]> rows = new ArrayList<>();
+		File f = vn2NotesFilePath();
+		try {
+			if (f.exists()) {
+				BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
+				String line;
+				while ((line = br.readLine()) != null) {
+					if (line.trim().isEmpty()) continue;
+					String[] parts = line.split("\\t", 3);
+					if (parts.length >= 3) rows.add(parts);
+				}
+				br.close();
+			}
+		} catch (Exception ignored) {
+		}
+		if (rows.isEmpty()) {
+			rows.add(new String[]{"0", "MỤC TIÊU: Chạy game JAR trong khung Perchance", "Mở tab Chat (khung Perchance), tải file game về bằng nút tải trên trang, rồi kiểm tra file xuất hiện ở tab Thư mục, mục AI ĐÃ TẢI VỀ."});
+			rows.add(new String[]{"0", "TIẾN ĐỘ: Bản VN2", "Đã xong tab Chat + Thư mục + Ghi chú. Tiếp theo: gắn màn hình game thật vào tab Xem trước."});
+			saveVn2Notes(rows);
+		}
+		return rows;
+	}
+
+	private void saveVn2Notes(java.util.List<String[]> rows) {
+		try {
+			File f = vn2NotesFilePath();
+			File parent = f.getParentFile();
+			if (parent != null && !parent.exists()) parent.mkdirs();
+			FileOutputStream fos = new FileOutputStream(f);
+			for (String[] r : rows) {
+				String d = ("1".equals(r[0]) ? "1" : "0");
+				String t = r[1].replace("\t", " ").replace("\n", " ").trim();
+				String b = r[2].replace("\t", " ").replace("\n", " ").trim();
+				fos.write((d + "\t" + t + "\t" + b + "\n").getBytes(StandardCharsets.UTF_8));
+			}
+			fos.close();
+		} catch (Exception ignored) {
+		}
+	}
+
+	private LinearLayout buildVn2NotesPanel() {
+		LinearLayout p = new LinearLayout(this);
+		p.setOrientation(LinearLayout.VERTICAL);
+		p.setBackgroundColor(Color.parseColor("#FF12141A"));
+		p.setPadding(vn2dp(12), vn2dp(12), vn2dp(12), vn2dp(12));
+		TextView banner = vn2Text("AI mới sẽ tự đọc file ghi chú này — không cần dán lại vào mỗi chat.", 12, Color.WHITE);
+		banner.setBackgroundColor(Color.parseColor("#1B5E20"));
+		banner.setPadding(vn2dp(10), vn2dp(8), vn2dp(10), vn2dp(8));
+		p.addView(banner);
+		vn2NotesPath = vn2Text("", 10, Color.parseColor("#78909C"));
+		LinearLayout.LayoutParams npp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		npp.topMargin = vn2dp(6);
+		p.addView(vn2NotesPath, npp);
+		vn2NoteTitle = new EditText(this);
+		vn2NoteTitle.setHint("Tiêu đề ghi chú / mục tiêu");
+		vn2NoteTitle.setTextSize(13);
+		LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		tlp.topMargin = vn2dp(10);
+		p.addView(vn2NoteTitle, tlp);
+		vn2NoteBody = new EditText(this);
+		vn2NoteBody.setHint("Nội dung ghi chú…");
+		vn2NoteBody.setTextSize(13);
+		p.addView(vn2NoteBody, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+		Button add = new Button(this);
+		add.setText("+ Thả ghi chú mới vào đây");
+		add.setTextAllCaps(false);
+		LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		alp.topMargin = vn2dp(6);
+		p.addView(add, alp);
+		add.setOnClickListener(v -> {
+			String t = vn2NoteTitle.getText().toString().trim();
+			String b = vn2NoteBody.getText().toString().trim();
+			if (t.isEmpty()) {
+				Toast.makeText(this, "Nhập tiêu đề ghi chú trước", Toast.LENGTH_SHORT).show();
+				return;
+			}
+			java.util.List<String[]> rows = loadVn2Notes();
+			rows.add(new String[]{"0", t, b});
+			saveVn2Notes(rows);
+			vn2NoteTitle.setText("");
+			vn2NoteBody.setText("");
+			refreshVn2Notes();
+			Toast.makeText(this, "Đã lưu — AI mới sẽ tự đọc", Toast.LENGTH_SHORT).show();
+		});
+		vn2NotesProgress = vn2Text("Tiến độ", 13, Color.parseColor("#80CBC4"));
+		vn2NotesProgress.setTypeface(Typeface.DEFAULT_BOLD);
+		LinearLayout.LayoutParams prp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		prp.topMargin = vn2dp(10);
+		p.addView(vn2NotesProgress, prp);
+		ScrollView sv = new ScrollView(this);
+		LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+		svp.topMargin = vn2dp(8);
+		p.addView(sv, svp);
+		vn2NotesList = new LinearLayout(this);
+		vn2NotesList.setOrientation(LinearLayout.VERTICAL);
+		sv.addView(vn2NotesList);
+		return p;
+	}
+
+	private void refreshVn2Notes() {
+		if (vn2NotesList == null) return;
+		if (vn2NotesPath != null) vn2NotesPath.setText("File: " + vn2NotesFilePath().getAbsolutePath());
+		java.util.List<String[]> rows = loadVn2Notes();
+		vn2NotesList.removeAllViews();
+		int done = 0;
+		for (int i = 0; i < rows.size(); i++) {
+			final int idx = i;
+			final String[] row = rows.get(i);
+			boolean isDone = "1".equals(row[0]);
+			if (isDone) done++;
+			LinearLayout card = new LinearLayout(this);
+			card.setOrientation(LinearLayout.VERTICAL);
+			card.setBackgroundColor(Color.parseColor("#FF1E222D"));
+			card.setPadding(vn2dp(10), vn2dp(8), vn2dp(10), vn2dp(8));
+			LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+			cp.bottomMargin = vn2dp(8);
+			CheckBox cb = new CheckBox(this);
+			cb.setText(row[1]);
+			cb.setChecked(isDone);
+			cb.setTextColor(Color.WHITE);
+			cb.setTextSize(13);
+			cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
+				row[0] = isChecked ? "1" : "0";
+				saveVn2Notes(rows);
+				refreshVn2Notes();
+			});
+			card.addView(cb);
+			if (!row[2].isEmpty()) {
+				TextView body = vn2Text(row[2], 12, Color.parseColor("#ECEFF1"));
+				card.addView(body);
+			}
+			TextView foot = vn2Text("AI mới sẽ tự đọc", 10, Color.parseColor("#78909C"));
+			foot.setTypeface(Typeface.DEFAULT_OBLIQUE);
+			card.addView(foot);
+			vn2NotesList.addView(card, cp);
+		}
+		if (vn2NotesProgress != null) {
+			if (rows.isEmpty()) {
+				vn2NotesProgress.setText("Chưa có ghi chú nào");
+			} else {
+				int pct = Math.round(done * 100f / rows.size());
+				vn2NotesProgress.setText("Tiến độ: " + done + "/" + rows.size() + " xong · " + pct + "% hoàn thành");
+			}
+		}
+	}
+
 	@SuppressLint("SetJavaScriptEnabled")
 	@Override
 	protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -273,6 +638,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		StudioCoordinator.getInstance(this).addListener(this);
 		setupControls();
 		setupBlackoutCurtain();
+		setupVn2Tabs();
 		appendChatBubble("Forge", getString(R.string.studio_chat_welcome), null);
 
 		String initialUrl = getIntent().getStringExtra(EXTRA_URL);
