@@ -414,7 +414,19 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		p.setOrientation(LinearLayout.VERTICAL);
 		p.setBackgroundColor(Color.parseColor("#FF12141A"));
 		p.setClickable(true);
-		p.addView(new StudioPreviewScreen(this), new LinearLayout.LayoutParams(-1, 0, 1f));
+		FrameLayout previewWrap = new FrameLayout(this);
+		previewWrap.addView(new StudioPreviewScreen(this), new FrameLayout.LayoutParams(-1, -1));
+		Button openFull = new Button(this);
+		openFull.setText("\u26F6 M\u1EDF game");
+		openFull.setTextColor(Color.WHITE);
+		openFull.setBackgroundColor(Color.parseColor("#CC1C1C1C"));
+		openFull.setTextSize(12);
+		FrameLayout.LayoutParams openLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+		openLp.topMargin = vn2dp(8);
+		openLp.rightMargin = vn2dp(8);
+		openFull.setOnClickListener(v -> switchBackToGame());
+		previewWrap.addView(openFull, openLp);
+		p.addView(previewWrap, new LinearLayout.LayoutParams(-1, 0, 1f));
 		if (layoutMiniPad != null) {
 			ViewParent parent = layoutMiniPad.getParent();
 			if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(layoutMiniPad);
@@ -748,6 +760,8 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		setupControls();
 		setupBlackoutCurtain();
 		setupVn2Tabs();
+		int initialTab = getIntent() != null ? getIntent().getIntExtra(Constants.EXTRA_VN_TAB, -1) : -1;
+		if (initialTab >= 0 && initialTab <= 3) showVn2Tab(initialTab);
 		appendChatBubble("Forge", getString(R.string.studio_chat_welcome), null);
 
 		String initialUrl = getIntent().getStringExtra(EXTRA_URL);
@@ -784,6 +798,10 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		String nextUrl = intent != null ? intent.getStringExtra(EXTRA_URL) : null;
 		if (!TextUtils.isEmpty(nextUrl)) {
 			loadNormalizedUrl(nextUrl);
+		}
+		if (intent != null && intent.hasExtra(Constants.EXTRA_VN_TAB)) {
+			final int idx = Math.max(0, Math.min(3, intent.getIntExtra(Constants.EXTRA_VN_TAB, 0)));
+			runOnUiThread(() -> showVn2Tab(idx));
 		}
 	}
 
@@ -1866,10 +1884,12 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 				String appName = state.optString("appName", "");
 				if (!runtimePath.isEmpty()) {
 					Intent intent = new Intent(Intent.ACTION_DEFAULT, Uri.parse(runtimePath), this, MicroActivity.class);
-					intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK);
+					intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
 					intent.putExtra(Constants.KEY_MIDLET_NAME, appName);
 					intent.putExtra(Constants.KEY_EXTERNAL_APP_PATH, externalPath);
 					intent.putExtra(Constants.EXTRA_STAY_IN_BROWSER, false);
+					intent.putExtra(Constants.EXTRA_VN_FORGE_MODE, true);
+					intent.putExtra(Constants.EXTRA_VN_TAB, 1);
 					startActivity(intent);
 					return;
 				}
