@@ -553,6 +553,60 @@ public final class MidletRuntimeAgent {
 		long holdMs = Math.max(20, Math.min(10000, body.optLong("holdMs", 80)));
 
 		Displayable current = activity.getCurrent();
+		// VN2.2: LCdui List screens are Android ListViews; synthetic Android key events do not
+		// reliably reach them (focus/source), so drive selection through the List API directly.
+		if (current instanceof javax.microedition.lcdui.List
+				&& !"up".equals(action) && !"release".equals(action)) {
+			javax.microedition.lcdui.List list = (javax.microedition.lcdui.List) current;
+			final int kc = keyCode;
+			final String act = action;
+			final java.util.concurrent.atomic.AtomicReference<String> result =
+					new java.util.concurrent.atomic.AtomicReference<>("");
+			final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+			activity.runOnUiThread(() -> {
+				try {
+					int idx = list.getSelectedIndex();
+					int size = list.size();
+					if (kc == Canvas.KEY_DOWN && idx >= 0 && size > 0) {
+						int next = Math.min(idx + 1, size - 1);
+						list.setSelectedIndex(next, true);
+						result.set("List DOWN -> selected " + next + "/" + size);
+					} else if (kc == Canvas.KEY_UP && idx >= 0 && size > 0) {
+						int next = Math.max(idx - 1, 0);
+						list.setSelectedIndex(next, true);
+						result.set("List UP -> selected " + next + "/" + size);
+					} else if (kc == Canvas.KEY_FIRE) {
+						javax.microedition.lcdui.Command cmd = javax.microedition.lcdui.List.SELECT_COMMAND;
+						try {
+							javax.microedition.lcdui.Command[] cmds = list.getCommands();
+							if (cmds != null) {
+								for (javax.microedition.lcdui.Command c : cmds) {
+									if (c != null && c.getCommandType() == javax.microedition.lcdui.Command.SCREEN) {
+										cmd = c;
+										break;
+									}
+								}
+							}
+						} catch (Exception ignored) {
+						}
+						list.fireCommandAction(cmd);
+						result.set("List FIRE -> fired select command at index " + idx);
+					} else {
+						result.set("List key " + kc + " ignored (use UP/DOWN/OK on List)");
+					}
+				} catch (Exception e) {
+					result.set("List key error: " + e.getMessage());
+				} finally {
+					latch.countDown();
+				}
+			});
+			latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+			JSONObject res = okJson(result.get());
+			res.put("target", "List");
+			res.put("keyCode", keyCode);
+			res.put("action", act);
+			return res;
+		}
 		if (current instanceof Canvas) {
 			Canvas canvas = (Canvas) current;
 			switch (action) {
