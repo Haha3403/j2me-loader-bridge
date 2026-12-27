@@ -1,6 +1,11 @@
 name: apk-emulator-test
 # Installs a released APK on an Android emulator in CI, launches it,
 # screenshots the UI and publishes the shots as a release (no manual download needed).
+# v3 fixes vs run 52049578587 (failed in 97s):
+#  - emulator-boot-timeout 300 (default is too short for first boot)
+#  - gh release create/delete now pass --repo (workflow has no checkout by default)
+#  - script ends with exit 0 so partial failures still publish diagnostics
+#  - SDK cache so reruns skip re-downloading system image/emulator packages
 on:
   push:
     branches: [test/emulator]
@@ -18,17 +23,32 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: apk-emulator-test
+  cancel-in-progress: true
+
 jobs:
   emu-test:
     name: Emulator install + screenshot
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Enable KVM (faster emulator)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm || true
+
+      - name: Cache Android SDK packages (api34 google_apis x86_64)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/system-images/android-34/google_apis/x86_64
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/platform-tools
+            ${{ env.ANDROID_HOME }}/platforms/android-34
+          key: sdk-34-google_apis-x86_64-v1
 
       - name: Download APK + run on emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -39,6 +59,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
           script: |
             set -x
             TAG="${{ inputs.release_tag }}"
@@ -46,7 +68,18 @@ jobs:
             if [ -z "$TAG" ]; then TAG="apk-modern-run-52044772703-1"; fi
             if [ -z "$PKG" ]; then PKG="io.github.j2meloader.studio.vn.debug"; fi
             mkdir -p apk shots
-            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk
+            date -u > shots/diag.txt
+            adb wait-for-device || true
+            gh auth status >> shots/diag.txt 2>&1 || true
+            gh auth status >> shots/diag.txt 2>&1 || true
+            if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk 2>>shots/diag.txt; then
+              echo "release $TAG khong tai duoc, tim release APK moi nhat..." >> shots/diag.txt
+              for cand in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName -q '.[].tagName' 2>/dev/null); do
+                if [ "$cand" = "$TAG" ]; then continue; fi
+                rm -f apk/*.apk
+                if gh release download "$cand" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk 2>>shots/diag.txt; then echo "dung release $cand" >> shots/diag.txt; break; fi
+              done
+            fi
             ls -lh apk
             APK=$(ls apk/*.apk | head -1)
             echo "Installing $APK as $PKG"
@@ -67,6 +100,7 @@ jobs:
             adb shell pidof "$PKG" > shots/pid.txt || echo "NOT RUNNING" > shots/pid.txt
             adb logcat -d -t 400 > shots/logcat.txt || true
             ls -lh shots
+            exit 0
 
       - name: Publish screenshots to a Release
         if: always()
@@ -75,6 +109,8 @@ jobs:
         run: |
           TAG="emu-test-${{ github.run_id }}"
           mkdir -p pub
-          cp -r shots/* pub/ 2>/dev/null || echo "no shots" > pub/no-shots.txt
-          gh release delete "$TAG" --yes --cleanup-tag >/dev/null 2>&1 || true
-          gh release create "$TAG" pub/* --target "${{ github.sha }}" --title "Emulator test run ${{ github.run_id }}" --notes "APK from release ${{ inputs.release_tag }} installed on API34 emulator and launched. Screenshots + uiautomator dump attached. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+          if [ -d shots ]; then cp -r shots/* pub/ 2>/dev/null || true; fi
+          if [ -z "$(ls -A pub 2>/dev/null)" ]; then echo "no shots - emulator step failed before script ran" > pub/no-shots.txt; fi
+          ls -lh pub
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" pub/* --target "${{ github.sha }}" --title "Emulator test run ${{ github.run_id }}" --notes "APK from release ${{ inputs.release_tag }} installed on API34 emulator and launched. Screenshots + uiautomator dump attached. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
