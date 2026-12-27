@@ -1,3 +1,4 @@
+
 /*
  * Copyright 2015-2016 Nickolay Savchenko
  * Copyright 2017-2018 Nikita Shakarun
@@ -106,6 +107,17 @@ public class MainActivity extends BaseActivity {
 			AppsListFragment fragment = AppsListFragment.newInstance(uri);
 			getSupportFragmentManager().beginTransaction()
 					.replace(R.id.container, fragment).commit();
+		}
+
+		// Mo tu bieu tuong app va da co quyen bo nho: vao thang man hinh 4 tab
+		boolean storageReady = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+				? FileUtils.hasAllFilesAccess()
+				: ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+				== PackageManager.PERMISSION_GRANTED;
+		if (savedInstanceState == null && storageReady && Intent.ACTION_MAIN.equals(getIntent().getAction())) {
+			Config.refreshWorkDir(this);
+			startActivity(new Intent(this, ru.playsoftware.j2meloader.studio.StudioBrowserActivity.class)
+					.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
 		}
 
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

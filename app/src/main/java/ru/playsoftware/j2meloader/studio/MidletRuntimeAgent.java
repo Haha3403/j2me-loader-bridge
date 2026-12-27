@@ -1,3 +1,4 @@
+
 package ru.playsoftware.j2meloader.studio;
 
 import android.os.Process;
@@ -305,6 +306,10 @@ public final class MidletRuntimeAgent {
 					return new ResponseData(200, handleDescribe().toString());
 				case "/logs":
 					return new ResponseData(200, handleLogs(body).toString());
+				case "/frame":
+					return new ResponseData(200, handleFrame().toString());
+				case "/user_touch":
+					return new ResponseData(200, handleTouch(body).toString());
 				case "/screenshot":
 					return new ResponseData(200, handleScreenshot().toString());
 				case "/key":
@@ -636,6 +641,19 @@ public final class MidletRuntimeAgent {
 		res.put("health", StudioRuntimeLog.readHealth(activity));
 		res.put("lines", fileLines);
 		res.put("logcat", logcatLines);
+		return res;
+	}
+
+	private JSONObject handleFrame() throws Exception {
+		Displayable current = activity.getCurrent();
+		android.graphics.Bitmap bmp = current instanceof Canvas ? ((Canvas) current).copyFrame() : null;
+		JSONObject res = new JSONObject();
+		res.put("ok", bmp != null);
+		if (bmp != null) {
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out);
+			res.put("jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+		}
 		return res;
 	}
 

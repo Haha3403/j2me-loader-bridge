@@ -1,3 +1,4 @@
+
 /*
  * Copyright 2012 Kulikov Dmitriy
  * Copyright 2017-2020 Nikita Shakarun
@@ -356,6 +357,17 @@ public abstract class Canvas extends Displayable {
 		}
 		if (fpsCounter != null) {
 			fpsCounter.increment();
+		}
+	}
+
+	/** Ban sao khung hinh hien tai, lay duoc ca khi game chay nen (khong co surface). */
+	public Bitmap copyFrame() {
+		synchronized (bufferLock) {
+			if (offscreenCopy == null) {
+				return null;
+			}
+			return Bitmap.createBitmap(offscreenCopy.getBitmap(), 0, 0,
+					offscreenCopy.getWidth(), offscreenCopy.getHeight());
 		}
 	}
 

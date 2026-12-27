@@ -1,3 +1,4 @@
+
 package ru.playsoftware.j2meloader.studio;
 
 import android.annotation.SuppressLint;
@@ -412,24 +413,14 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		LinearLayout p = new LinearLayout(this);
 		p.setOrientation(LinearLayout.VERTICAL);
 		p.setBackgroundColor(Color.parseColor("#FF12141A"));
-		p.setPadding(vn2dp(12), vn2dp(12), vn2dp(12), vn2dp(12));
-		p.addView(vn2Text("Xem trước game", 17, Color.WHITE));
-		TextView hint = vn2Text("Game đang chạy ở màn hình MIDlet. Dùng bàn phím bên dưới để điều khiển (mũi tên di chuyển, OK là phím giữa, L/R là phím mềm).", 12, Color.parseColor("#B0BEC5"));
-		LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		hp.topMargin = vn2dp(6);
-		p.addView(hint, hp);
+		p.setClickable(true);
+		p.addView(new StudioPreviewScreen(this), new LinearLayout.LayoutParams(-1, 0, 1f));
 		if (layoutMiniPad != null) {
 			ViewParent parent = layoutMiniPad.getParent();
 			if (parent instanceof ViewGroup) ((ViewGroup) parent).removeView(layoutMiniPad);
-			LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(52));
-			padLp.topMargin = vn2dp(14);
-			p.addView(layoutMiniPad, padLp);
+			p.addView(layoutMiniPad, new LinearLayout.LayoutParams(-1, vn2dp(52)));
 			layoutMiniPad.setVisibility(View.VISIBLE);
 		}
-		TextView hint2 = vn2Text("Bấm nút chuyển game ở thanh dưới cùng (nút nổi màu hồng) để xem game toàn màn hình.", 12, Color.parseColor("#80CBC4"));
-		LinearLayout.LayoutParams h2p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-		h2p.topMargin = vn2dp(14);
-		p.addView(hint2, h2p);
 		return p;
 	}
 
@@ -514,13 +505,16 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	private void vn2ShowMenu(View anchor) {
 		android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
 		String[] names = {"Tải lại trang", "Chuyển sang game", "Cấp quyền cho trang", "Bảng điều khiển",
-				"Mục tiêu", "Nhóm AI", "Thông báo & phê duyệt: " + btnHudNotices.getText(), "Màn đen", "Hiện/ẩn thanh địa chỉ"};
+				"Mục tiêu", "Nhóm AI", "Thông báo & phê duyệt: " + btnHudNotices.getText(), "Màn đen",
+				"RAM / hệ thống", "Hiện/ẩn thanh địa chỉ"};
 		int[] ids = {R.id.btn_web_reload, R.id.btn_switch_game, R.id.btn_site_auth, R.id.btn_studio_panel,
-				R.id.btn_hud_goal, R.id.btn_hud_team, R.id.btn_hud_notices, R.id.btn_hud_blackout, 0};
+				R.id.btn_hud_goal, R.id.btn_hud_team, R.id.btn_hud_notices, R.id.btn_hud_blackout, -1, 0};
 		for (int i = 0; i < names.length; i++) m.getMenu().add(0, i, i, names[i]);
 		m.setOnMenuItemClickListener(item -> {
 			int id = ids[item.getItemId()];
-			if (id != 0) {
+			if (id == -1) {
+				showSystemInfoPopup();
+			} else if (id != 0) {
 				findViewById(id).performClick();
 			} else {
 				View bar = (View) etUrl.getParent();
@@ -534,11 +528,12 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	private void vn2RenderChatBar() {
 		if (vn2ChatBar == null) return;
 		vn2ChatButtons.removeAllViews();
+		String ctrl = StudioCoordinator.getInstance(this).getControllerOwner();
 		int n = 0;
 		for (TabSession s : tabs.values()) {
 			Button b = new Button(this);
 			b.setAllCaps(false);
-			b.setText("Chat " + (++n));
+			b.setText("Chat " + (++n) + (s.agentId.equals(ctrl) ? " ★" : ""));
 			b.setTextSize(11);
 			b.setMinWidth(vn2dp(72));
 			b.setPadding(vn2dp(6), vn2dp(2), vn2dp(6), vn2dp(2));
@@ -553,7 +548,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			});
 			vn2ChatButtons.addView(b);
 		}
-		if (n < 2) {
+		if (n < StudioPreferences.getMaxAiTabs(this)) {
 			Button add = new Button(this);
 			add.setAllCaps(false);
 			add.setText("+ Thêm AI");
