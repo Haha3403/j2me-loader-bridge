@@ -40,6 +40,7 @@ import java.util.Arrays;
 
 import ru.playsoftware.j2meloader.util.Constants;
 import ru.playsoftware.j2meloader.util.FileUtils;
+import ru.playsoftware.j2meloader.studio.StudioCrashReporter;
 
 public class EmulatorApplication extends Application {
 	private static final String[] VALID_SIGNATURES = {
@@ -79,6 +80,7 @@ public class EmulatorApplication extends Application {
 				));
 		boolean enabled = isSignatureValid() && !BuildConfig.FLAVOR.equals("dev");
 		ACRA.getErrorReporter().setEnabled(enabled);
+		StudioCrashReporter.install(this);
 		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
 		sp.registerOnSharedPreferenceChangeListener(themeListener);
 		setNightMode(sp.getString(Constants.PREF_THEME, null));
