@@ -518,14 +518,16 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		android.widget.PopupMenu m = new android.widget.PopupMenu(this, anchor);
 		String[] names = {"Tải lại trang", "Chuyển sang game", "Cấp quyền cho trang", "Bảng điều khiển",
 				"Mục tiêu", "Nhóm AI", "Thông báo & phê duyệt: " + btnHudNotices.getText(), "Màn đen",
-				"RAM / hệ thống", "Hiện/ẩn thanh địa chỉ"};
+				"RAM / hệ thống", "Hiện/ẩn thanh địa chỉ", "Xem lỗi crash"};
 		int[] ids = {R.id.btn_web_reload, R.id.btn_switch_game, R.id.btn_site_auth, R.id.btn_studio_panel,
-				R.id.btn_hud_goal, R.id.btn_hud_team, R.id.btn_hud_notices, R.id.btn_hud_blackout, -1, 0};
+				R.id.btn_hud_goal, R.id.btn_hud_team, R.id.btn_hud_notices, R.id.btn_hud_blackout, -1, 0, -2};
 		for (int i = 0; i < names.length; i++) m.getMenu().add(0, i, i, names[i]);
 		m.setOnMenuItemClickListener(item -> {
 			int id = ids[item.getItemId()];
 			if (id == -1) {
 				showSystemInfoPopup();
+			} else if (id == -2) {
+				startActivity(new android.content.Intent(this, CrashReportActivity.class));
 			} else if (id != 0) {
 				findViewById(id).performClick();
 			} else {
