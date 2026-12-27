@@ -35,7 +35,7 @@ class StudioPreviewScreen extends FrameLayout {
 				busy = true;
 				frames.execute(StudioPreviewScreen.this::fetch);
 			}
-			postDelayed(this, 150);
+			postDelayed(this, 120);
 		}
 	};
 
@@ -47,7 +47,7 @@ class StudioPreviewScreen extends FrameLayout {
 		image.setScaleType(ImageView.ScaleType.FIT_CENTER);
 		addView(image, new LayoutParams(-1, -1));
 		empty = new TextView(c);
-		empty.setText("Chưa có hình game. Mở một game, rồi bấm quả địa cầu 🌐 để quay lại đây.");
+		empty.setText("Chưa có hình game. Vào Thư mục → default_game.jar để cài, rồi AI bấm launch() là game hiện ngay ở đây.");
 		empty.setTextColor(Color.WHITE);
 		empty.setGravity(Gravity.CENTER);
 		empty.setPadding(32, 32, 32, 32);
