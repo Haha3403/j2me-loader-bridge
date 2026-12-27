@@ -522,6 +522,31 @@ public final class MidletRuntimeAgent {
 		}
 	}
 
+	private static int toAndroidKeyCode(int j2meCode) {
+		// VN2.2: J2ME Canvas key codes (negative / char codes) must be translated before
+		// dispatching as Android KeyEvents to non-Canvas screens (List/Form/TextBox),
+		// otherwise Android silently drops them and AI cannot navigate menus.
+		switch (j2meCode) {
+			case Canvas.KEY_UP: return KeyEvent.KEYCODE_DPAD_UP;
+			case Canvas.KEY_DOWN: return KeyEvent.KEYCODE_DPAD_DOWN;
+			case Canvas.KEY_LEFT: return KeyEvent.KEYCODE_DPAD_LEFT;
+			case Canvas.KEY_RIGHT: return KeyEvent.KEYCODE_DPAD_RIGHT;
+			case Canvas.KEY_FIRE: return KeyEvent.KEYCODE_DPAD_CENTER;
+			case Canvas.KEY_SOFT_LEFT: return KeyEvent.KEYCODE_SOFT_LEFT;
+			case Canvas.KEY_SOFT_RIGHT: return KeyEvent.KEYCODE_SOFT_RIGHT;
+			case Canvas.KEY_CLEAR: return KeyEvent.KEYCODE_DEL;
+			case Canvas.KEY_SEND: return KeyEvent.KEYCODE_CALL;
+			case Canvas.KEY_END: return KeyEvent.KEYCODE_ENDCALL;
+			case Canvas.KEY_STAR: return KeyEvent.KEYCODE_STAR;
+			case Canvas.KEY_POUND: return KeyEvent.KEYCODE_POUND;
+			default:
+				if (j2meCode >= Canvas.KEY_NUM0 && j2meCode <= Canvas.KEY_NUM9) {
+					return KeyEvent.KEYCODE_0 + (j2meCode - Canvas.KEY_NUM0);
+				}
+				return j2meCode;
+		}
+	}
+
 	private JSONObject handleKey(JSONObject body) throws Exception {
 		int keyCode = resolveKeyCode(body);
 		String action = body.optString("action", body.optString("mode", "tap")).toLowerCase(Locale.US);
@@ -547,15 +572,16 @@ public final class MidletRuntimeAgent {
 					break;
 			}
 		} else {
+			final int androidKeyCode = toAndroidKeyCode(keyCode);
 			activity.runOnUiThread(() -> {
 				long now = SystemClock.uptimeMillis();
 				if ("up".equals(action) || "release".equals(action)) {
-					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0));
+					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_UP, androidKeyCode, 0));
 				} else if ("down".equals(action) || "press".equals(action)) {
-					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
+					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, androidKeyCode, 0));
 				} else {
-					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0));
-					activity.getObserverLock().injectKey(new KeyEvent(now, now + 30, KeyEvent.ACTION_UP, keyCode, 0));
+					activity.getObserverLock().injectKey(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, androidKeyCode, 0));
+					activity.getObserverLock().injectKey(new KeyEvent(now, now + 30, KeyEvent.ACTION_UP, androidKeyCode, 0));
 				}
 			});
 		}
