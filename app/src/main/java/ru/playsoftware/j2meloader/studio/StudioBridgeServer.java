@@ -723,6 +723,8 @@ public final class StudioBridgeServer {
 						return handleStudioDownload(body).toString();
 					case "/midlet/logs":
 						return handleMidletLogs(body).toString();
+					case "/crash/last":
+						return handleCrashLast();
 					case "/midlet/ping":
 						return handleMidletPing();
 					case "/midlet/status":
@@ -1606,6 +1608,18 @@ public final class StudioBridgeServer {
 		res.put("appDirName", target.getName());
 		res.put("stayInBrowser", stayInBrowser);
 		return res;
+	}
+
+	private String handleCrashLast() {
+		String text = StudioCrashReporter.readLastCrash(appContext);
+		JSONObject res = new JSONObject();
+		try {
+			res.put("ok", true);
+			res.put("hasCrash", !text.isEmpty());
+			res.put("text", text.length() > 16000 ? text.substring(0, 16000) : text);
+		} catch (Exception ignored) {
+		}
+		return res.toString();
 	}
 
 	private JSONObject handleMidletLogs(JSONObject body) throws JSONException {
