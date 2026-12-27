@@ -39,6 +39,7 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.method.DigitsKeyListener;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -51,6 +52,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
@@ -129,6 +131,8 @@ public class MicroActivity extends AppCompatActivity {
 	private String externalAppPath;
 	private boolean switchingToStudio;
 	private boolean pendingReturnToBrowser;
+	private boolean vnForgeMode;
+	private int pendingReturnToBrowserTab = 1;
 
 	public ActivityMicroBinding binding;
 
@@ -181,8 +185,15 @@ public class MicroActivity extends AppCompatActivity {
 			}
 		}
 		pendingReturnToBrowser = intent.getBooleanExtra(EXTRA_STAY_IN_BROWSER, false);
+		pendingReturnToBrowserTab = intent.getIntExtra(EXTRA_VN_TAB, 1);
+		vnForgeMode = intent.getBooleanExtra(EXTRA_VN_FORGE_MODE, false) || pendingReturnToBrowser;
 		if (pendingReturnToBrowser) {
 			pauseSuppressed = true;
+		}
+		if (vnForgeMode) {
+			pauseSuppressed = true;
+			visible = true;
+			buildVnForgeBar();
 		}
 		String logAppDir = new File(appPath).getName();
 		StudioRuntimeLog.resetSession(this, appName, logAppDir);
@@ -287,16 +298,17 @@ public class MicroActivity extends AppCompatActivity {
 		visible = true;
 		if (switchingToStudio) {
 			switchingToStudio = false;
-			pauseSuppressed = false;
+			pauseSuppressed = vnForgeMode || StudioPreferences.isKeepAliveBrowserEnabled(this);
 		}
 		if (!pauseSuppressed || pendingReturnToBrowser) {
 			MidletThread.resumeApp();
 		}
 		if (pendingReturnToBrowser) {
 			pendingReturnToBrowser = false;
+			final int returnTab = pendingReturnToBrowserTab;
 			new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
 				if (!isFinishing() && !isDestroyed()) {
-					openStudioBrowser();
+					openStudioBrowser(returnTab);
 				}
 			}, 450);
 		}
@@ -448,6 +460,10 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void hideSystemUI() {
+		if (vnForgeMode) {
+			showSystemUI();
+			return;
+		}
 		int typeMask = WindowInsetsCompat.Type.navigationBars();
 		if (!statusBarEnabled) {
 			typeMask |= WindowInsetsCompat.Type.statusBars();
@@ -490,13 +506,59 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void openStudioBrowser() {
-		if (StudioPreferences.isKeepAliveBrowserEnabled(this)) {
+		openStudioBrowser(0);
+	}
+
+	private void openStudioBrowser(int tab) {
+		if (vnForgeMode || StudioPreferences.isKeepAliveBrowserEnabled(this)) {
 			pauseSuppressed = true;
 			switchingToStudio = true;
 		}
 		Intent intent = new Intent(this, StudioBrowserActivity.class);
-		intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+		intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+		intent.putExtra(EXTRA_VN_TAB, tab);
 		startActivity(intent);
+	}
+
+	/** Thanh task bar Forge VN luon hien thi trong man hinh game de chuyen qua lai AI khong nhay. */
+	private void buildVnForgeBar() {
+		try {
+			LinearLayout bar = new LinearLayout(this);
+			bar.setOrientation(LinearLayout.HORIZONTAL);
+			bar.setBackgroundColor(Color.parseColor("#1C1C1C"));
+			int h = (int) (56 * getResources().getDisplayMetrics().density);
+			binding.virtualDisplay.addView(bar, new LinearLayout.LayoutParams(-1, h));
+			String[] icons = {"\uD83D\uDCAC", "\uD83D\uDC41", "\uD83D\uDCC1", "\u25CE"};
+			String[] labels = {"Chat", "Xem trước", "Thư mục", "Ghi chú"};
+			for (int i = 0; i < 4; i++) {
+				final int ti = i;
+				LinearLayout tab = new LinearLayout(this);
+				tab.setOrientation(LinearLayout.VERTICAL);
+				tab.setGravity(Gravity.CENTER);
+				tab.setClickable(true);
+				LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -1, 1f);
+				TextView ic = new TextView(this);
+				ic.setText(icons[i]);
+				ic.setTextSize(18);
+				ic.setGravity(Gravity.CENTER);
+				TextView lb = new TextView(this);
+				lb.setText(labels[i]);
+				lb.setTextSize(10);
+				lb.setGravity(Gravity.CENTER);
+				tab.addView(ic);
+				tab.addView(lb);
+				boolean active = (i == 1);
+				tab.setBackgroundColor(active ? Color.parseColor("#263238") : Color.TRANSPARENT);
+				int col = active ? Color.parseColor("#4DA3FF") : Color.parseColor("#B0BEC5");
+				ic.setTextColor(col);
+				lb.setTextColor(col);
+				tab.setOnClickListener(v -> openStudioBrowser(ti));
+				bar.addView(tab, tp);
+			}
+			binding.toolbar.setBackgroundColor(Color.parseColor("#1C1C1C"));
+		} catch (Exception e) {
+			StudioRuntimeLog.logError(this, "MicroActivity/vnForgeBar", "Failed building Forge VN bar", e);
+		}
 	}
 
 	private void openStudioControl() {
@@ -935,16 +997,26 @@ public class MicroActivity extends AppCompatActivity {
 			int toolbarPadding = binding.toolbar.getPaddingTop();
 			toolbarHeight = 0;
 			if (next instanceof Canvas) {
-				hideSystemUI();
-				if (!actionBarEnabled) {
-					actionBar.hide();
-					binding.btnMicroStudioBrowser.setVisibility(View.VISIBLE);
-				} else {
-					binding.btnMicroStudioBrowser.setVisibility(View.GONE);
+				if (vnForgeMode) {
+					showSystemUI();
+					actionBar.show();
 					final String title = next.getTitle();
 					actionBar.setTitle(title == null ? appName : title);
-					toolbarHeight = (int) (getToolBarHeight() / 1.5);
+					toolbarHeight = getToolBarHeight();
 					layoutParams.height = toolbarHeight;
+					binding.btnMicroStudioBrowser.setVisibility(View.GONE);
+				} else {
+					hideSystemUI();
+					if (!actionBarEnabled) {
+						actionBar.hide();
+						binding.btnMicroStudioBrowser.setVisibility(View.VISIBLE);
+					} else {
+						binding.btnMicroStudioBrowser.setVisibility(View.GONE);
+						final String title = next.getTitle();
+						actionBar.setTitle(title == null ? appName : title);
+						toolbarHeight = (int) (getToolBarHeight() / 1.5);
+						layoutParams.height = toolbarHeight;
+					}
 				}
 			} else {
 				binding.btnMicroStudioBrowser.setVisibility(View.GONE);
