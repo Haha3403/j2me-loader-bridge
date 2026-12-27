@@ -23,6 +23,7 @@ public class CrashReportActivity extends Activity {
 		if (text == null || text.isEmpty()) {
 			text = "Chưa có lỗi crash nào được ghi lại.";
 		}
+		final String reportText = text;
 		LinearLayout root = new LinearLayout(this);
 		root.setOrientation(LinearLayout.VERTICAL);
 		root.setBackgroundColor(0xFF16181F);
@@ -55,7 +56,7 @@ public class CrashReportActivity extends Activity {
 			try {
 				ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
 				if (cm != null) {
-					cm.setPrimaryClip(ClipData.newPlainText("forge-vn-crash", text));
+					cm.setPrimaryClip(ClipData.newPlainText("forge-vn-crash", reportText));
 				}
 				Toast.makeText(this, "Đã sao chép lỗi", Toast.LENGTH_SHORT).show();
 			} catch (Exception ignored) {
