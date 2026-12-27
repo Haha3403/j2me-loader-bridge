@@ -5,6 +5,8 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.KeyEvent;
 
 import org.json.JSONArray;
@@ -646,7 +648,29 @@ public final class MidletRuntimeAgent {
 
 	private JSONObject handleFrame() throws Exception {
 		Displayable current = activity.getCurrent();
-		android.graphics.Bitmap bmp = current instanceof Canvas ? ((Canvas) current).copyFrame() : null;
+		android.graphics.Bitmap bmp = null;
+		if (current instanceof Canvas) {
+			bmp = ((Canvas) current).copyFrame();
+		} else if (activity.binding != null && activity.binding.displayableContainer != null) {
+			final android.graphics.Bitmap[] captured = new android.graphics.Bitmap[1];
+			final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+			activity.runOnUiThread(() -> {
+				try {
+					View v = activity.binding.displayableContainer;
+					if (v.getWidth() > 0 && v.getHeight() > 0) {
+						android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(
+								v.getWidth(), v.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+						v.draw(new android.graphics.Canvas(b));
+						captured[0] = b;
+					}
+				} catch (Throwable ignored) {
+				} finally {
+					latch.countDown();
+				}
+			});
+			latch.await(1, TimeUnit.SECONDS);
+			bmp = captured[0];
+		}
 		JSONObject res = new JSONObject();
 		res.put("ok", bmp != null);
 		if (bmp != null) {
@@ -1026,7 +1050,31 @@ public final class MidletRuntimeAgent {
 	private JSONObject handleTouch(JSONObject body) throws Exception {
 		Displayable current = activity.getCurrent();
 		if (!(current instanceof Canvas)) {
-			throw new IllegalStateException("Touch injection requires Canvas screen");
+			final View v = activity.binding != null ? activity.binding.displayableContainer : null;
+			if (v == null) {
+				throw new IllegalStateException("No displayable view available");
+			}
+			final float x = (float) (body.has("rx") ? body.getDouble("rx") * v.getWidth() : body.optDouble("x", v.getWidth() / 2.0));
+			final float y = (float) (body.has("ry") ? body.getDouble("ry") * v.getHeight() : body.optDouble("y", v.getHeight() / 2.0));
+			final String action = body.optString("action", "tap").toLowerCase(java.util.Locale.US);
+			activity.runOnUiThread(() -> {
+				long now = android.os.SystemClock.uptimeMillis();
+				if ("tap".equals(action)) {
+					MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
+					v.dispatchTouchEvent(down);
+					down.recycle();
+					MotionEvent up = MotionEvent.obtain(now, now + 40, MotionEvent.ACTION_UP, x, y, 0);
+					v.dispatchTouchEvent(up);
+					up.recycle();
+				} else {
+					int code = "down".equals(action) ? MotionEvent.ACTION_DOWN
+							: ("move".equals(action) ? MotionEvent.ACTION_MOVE : MotionEvent.ACTION_UP);
+					MotionEvent ev = MotionEvent.obtain(now, now, code, x, y, 0);
+					v.dispatchTouchEvent(ev);
+					ev.recycle();
+				}
+			});
+			return okJson("Dispatched view touch (" + Math.round(x) + ", " + Math.round(y) + ") " + action);
 		}
 		Canvas canvas = (Canvas) current;
 		int cw = Math.max(1, canvas.getWidth());
