@@ -273,6 +273,43 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		return new File(dir, "j2me-forge-vn-notes.txt");
 	}
 
+	// VN2.1: default game (assets/default_game.jar = DragonBoy237 237x3v5_new) seeded once into
+	// downloads/ + studio/goc/ so it shows in Thu muc and can be installed as the default game.
+	private void vn2SeedDefaultGame() {
+		try {
+			new Thread(() -> {
+				try {
+					File dlDir = new File(Config.getDownloadsDir());
+					File gocDir = StageManager.getStudioGocDir();
+					File dst = new File(dlDir, "default_game.jar");
+					File dst2 = new File(gocDir, "default_game.jar");
+					if (dst.isFile() && dst.length() > 0 && dst2.isFile() && dst2.length() > 0) return;
+					if (!dlDir.exists()) dlDir.mkdirs();
+					if (!gocDir.exists()) gocDir.mkdirs();
+					if (!(dst.isFile() && dst.length() > 0)) {
+						try (InputStream in = getAssets().open("default_game.jar");
+							 FileOutputStream out = new FileOutputStream(dst)) {
+							byte[] buf = new byte[65536];
+							int n;
+							while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+						}
+					}
+					if (!(dst2.isFile() && dst2.length() > 0)) {
+						try (InputStream in = getAssets().open("default_game.jar");
+							 FileOutputStream out = new FileOutputStream(dst2)) {
+							byte[] buf = new byte[65536];
+							int n;
+							while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+						}
+					}
+				} catch (Exception e) {
+					Log.e(TAG, "vn2SeedDefaultGame failed", e);
+				}
+			}).start();
+		} catch (Exception ignored) {
+		}
+	}
+
 	private void setupVn2Tabs() {
 		try {
 			if (btnToggleChat != null) btnToggleChat.setVisibility(View.GONE);
@@ -325,6 +362,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 				vn2TabLabels.add(labelTv);
 			}
 			showVn2Tab(0);
+			vn2SeedDefaultGame();
 		} catch (Exception e) {
 			Log.e(TAG, "setupVn2Tabs failed", e);
 		}
@@ -433,7 +471,22 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			TextView tv = vn2Text(row, 12, Color.WHITE);
 			tv.setPadding(vn2dp(4), vn2dp(5), vn2dp(4), vn2dp(5));
 			final String fname = f.getName();
-			tv.setOnClickListener(v -> Toast.makeText(this, fname, Toast.LENGTH_SHORT).show());
+			final String fpath = f.getAbsolutePath();
+			tv.setOnClickListener(v -> {
+				String lower = fname.toLowerCase(Locale.US);
+				if (!f.isDirectory() && (lower.endsWith(".jar") || lower.endsWith(".jad") || lower.endsWith(".kjx"))) {
+					try {
+						Intent installIntent = new Intent(this, MainActivity.class);
+						installIntent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+						installIntent.putExtra("studio_install_path", fpath);
+						startActivity(installIntent);
+					} catch (Exception e) {
+						Toast.makeText(this, fname, Toast.LENGTH_SHORT).show();
+					}
+				} else {
+					Toast.makeText(this, fname, Toast.LENGTH_SHORT).show();
+				}
+			});
 			vn2FilesList.addView(tv);
 			if (f.isDirectory() && depth == 0) vn2AddFileRows(f, depth + 1);
 		}
@@ -442,6 +495,15 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	private void refreshVn2Files() {
 		if (vn2FilesList == null) return;
 		vn2FilesList.removeAllViews();
+		vn2AddSection("GAME MẶC ĐỊNH & FILE GỐC (J2ME-Studio/downloads + studio/goc) — chạm .jar để cài");
+		try {
+			vn2AddFileRows(new File(Config.getDownloadsDir()), 0);
+		} catch (Exception ignored) {
+		}
+		try {
+			vn2AddFileRows(StageManager.getStudioGocDir(), 0);
+		} catch (Exception ignored) {
+		}
 		vn2AddSection("AI ĐÃ TẢI VỀ (thư mục riêng của app)");
 		File ext = getExternalFilesDir(null);
 		if (ext != null) vn2AddFileRows(ext, 0);

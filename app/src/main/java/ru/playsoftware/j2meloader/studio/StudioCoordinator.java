@@ -1320,11 +1320,29 @@ public final class StudioCoordinator {
 		int port = StudioBridgeServer.getInstance(appContext).getPort();
 		String token = StudioPreferences.getOrCreateToken(appContext);
 		String goal = missionBoard != null ? missionBoard.optString("goal", "") : "";
+		String notesText = "";
+		String notesPath = "";
+		try {
+			File nd = appContext.getExternalFilesDir(null);
+			if (nd == null) nd = appContext.getFilesDir();
+			File nf = new File(nd, "j2me-forge-vn-notes.txt");
+			notesPath = nf.getAbsolutePath();
+			if (nf.isFile()) {
+				String raw = FileUtils.getText(nf.getAbsolutePath());
+				if (raw != null && !raw.trim().isEmpty()) {
+					notesText = raw.trim();
+					if (notesText.length() > 3000) notesText = notesText.substring(0, 3000) + "\n...(bi cat ngan, doc day du trong file)";
+				}
+			}
+		} catch (Exception ignored) {
+		}
 		boolean isCtrl = agentId.equals(controllerOwner);
 		return "[CHAO MUNG DEN J2ME FORGE MULTI-AI]\n"
 				+ "Ban la thanh vien ID: `" + agentId + "` (Vai tro: " + safe(role) + ")\n"
 				+ "Quyen hien tai: " + (isCtrl ? "CHI HUY (duoc sua file/ram/dieu khien)" : "HO TRO (chi doc/kiem tra; khong dung file bi khoa)") + "\n"
 				+ "Muc tieu chung: " + goal + "\n"
+				+ "GHI CHU & MUC TIEU CUA USER (tab Ghi chu tren app): file `" + notesPath + "` (ten file: j2me-forge-vn-notes.txt). TRUOC KHI LAM BAT CU GI, hay doc noi dung ghi chu duoi day (dong dang: done\\ttitle\\tbody, 1=da xong). Neu muon doc/cap nhat: dung J2MEBridge files.read/files.write hoac loopback /files/read+write. Cap nhat tien do thi ghi lai file nay, giu nguyen dinh dang.\n"
+				+ "--- NOI DUNG GHI CHU HIEN TAI ---\n" + (notesText.isEmpty() ? "(chua co ghi chu nao)" : notesText) + "\n--- HET GHI CHU ---\n"
 				+ (initialTask != null && !initialTask.isEmpty() ? ("Nhiem vu rieng: " + initialTask + "\n") : "")
 				+ "Cau noi da nhung san: `window.J2MEBridge` | HTTPS ao `" + StudioPreferences.VIRTUAL_BRIDGE_ORIGIN
 				+ "` | Loopback `http://127.0.0.1:" + port + "` (Token: `" + token + "`)\n"
@@ -1335,6 +1353,7 @@ public final class StudioCoordinator {
 				+ "- `await J2MEBridge.spawnTab({role, task})` -> mo them tab Perchance goi dong doi\n"
 				+ "Quy tac:\\n"
 				+ "- Goi `help()` truoc de biet cong cu va ket noi dang co; khong tu doan ten lenh.\\n"
+				+ "- Doc muc GHI CHU & MUC TIEU o tren truoc khi nhan viec; xong muc nao thi cap nhat tien do vao file j2me-forge-vn-notes.txt (giu dinh dang done\\ttitle\\tbody).\\n"
 				+ "- Goi `roster()` de xem ai dang lam gi; dung `updateTask()` de bao viec cua minh.\\n"
 				+ "- Thieu nguoi thi moi goi `spawnTab({role, task})`.\\n"
 				+ "- Khi ban gui phim/cham, tay nguoi dung bi khoa. Neu bi bao nguoi dung da gianh lai quyen: dung lai, khong thu lai lien tuc.\\n"
