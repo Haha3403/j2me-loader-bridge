@@ -422,6 +422,7 @@ public class MicroActivity extends AppCompatActivity {
 		);
 
 		ViewCompat.setOnApplyWindowInsetsListener(binding.midletFrame, (v, windowInsets) -> {
+			try {
 			boolean canvas = current instanceof Canvas;
 			int typeMask = 0;
 			if (statusBarEnabled || !canvas) {
@@ -447,6 +448,9 @@ public class MicroActivity extends AppCompatActivity {
 			v.setPadding(insets.left, 0, insets.right, insets.bottom);
 			updateOverlayLocation();
 			return WindowInsetsCompat.CONSUMED;
+			} catch (Throwable ignored) {
+				return WindowInsetsCompat.CONSUMED;
+			}
 		});
 	}
 
@@ -477,10 +481,13 @@ public class MicroActivity extends AppCompatActivity {
 	}
 
 	private void showSystemUI() {
-		WindowInsetsControllerCompat windowInsetsController = getWindowInsetsController();
-		windowInsetsController.show(WindowInsetsCompat.Type.systemBars());
-		// For API < 30
-		ViewCompat.requestApplyInsets(binding.midletFrame);
+		try {
+			WindowInsetsControllerCompat windowInsetsController = getWindowInsetsController();
+			windowInsetsController.show(WindowInsetsCompat.Type.systemBars());
+			// For API < 30
+			ViewCompat.requestApplyInsets(binding.midletFrame);
+		} catch (Throwable ignored) {
+		}
 	}
 
 	public void setCurrent(Displayable displayable) {
