@@ -279,7 +279,6 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			ViewGroup content = findViewById(android.R.id.content);
 			if (content == null || content.getChildCount() == 0) return;
 			ViewGroup root = (ViewGroup) content.getChildAt(0);
-			root.setPadding(0, 0, 0, vn2dp(56));
 			vn2Panels = new FrameLayout(this);
 			FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
 			pp.topMargin = vn2dp(85);
@@ -297,9 +296,9 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			LinearLayout bar = new LinearLayout(this);
 			bar.setOrientation(LinearLayout.HORIZONTAL);
 			bar.setBackgroundColor(Color.parseColor("#1C1C1C"));
-			FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(56));
-			bp.gravity = Gravity.BOTTOM;
-			root.addView(bar, bp);
+			LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, vn2dp(56));
+			ViewGroup linear = (ViewGroup) root.getChildAt(0);
+			linear.addView(bar, bp);
 			String[] icons = {"\uD83D\uDCAC", "\uD83D\uDC41", "\uD83D\uDCC1", "\u25CE"};
 			String[] labels = {"Chat", "Xem trước", "Thư mục", "Ghi chú"};
 			for (int i = 0; i < 4; i++) {
