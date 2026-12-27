@@ -2,6 +2,8 @@ name: apk-emulator-test
 # Installs a released APK on an Android emulator in CI, launches it,
 # screenshots the UI and publishes the shots as a release (no manual download needed).
 on:
+  push:
+    branches: [test/emulator]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -41,6 +43,8 @@ jobs:
             set -x
             TAG="${{ inputs.release_tag }}"
             PKG="${{ inputs.package_name }}"
+            if [ -z "$TAG" ]; then TAG="apk-modern-run-52044772703-1"; fi
+            if [ -z "$PKG" ]; then PKG="io.github.j2meloader.studio.vn.debug"; fi
             mkdir -p apk shots
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk
             ls -lh apk
