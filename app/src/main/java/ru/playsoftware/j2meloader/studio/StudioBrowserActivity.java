@@ -102,6 +102,7 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 	private LinearLayout vn2PreviewPanel;
 	private StudioFilePanel vn2FilesPanel;
 	private LinearLayout vn2ChatBar;
+	private LinearLayout vn2ChatButtons;
 	private Button vn2AiButton;
 	private LinearLayout vn2NotesPanel;
 	private LinearLayout vn2NotesList;
@@ -321,8 +322,18 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 			ViewGroup stage = (ViewGroup) webTabContainer.getParent();
 			((FrameLayout.LayoutParams) webTabContainer.getLayoutParams()).topMargin = vn2dp(48);
 			vn2ChatBar = new LinearLayout(this);
+			vn2ChatBar.setBackgroundColor(Color.parseColor("#16181F"));
+			vn2ChatBar.setPadding(vn2dp(4), 0, vn2dp(96), 0);
+			HorizontalScrollView chatScroll = new HorizontalScrollView(this);
+			chatScroll.setFillViewport(true);
+			vn2ChatButtons = new LinearLayout(this);
+			chatScroll.addView(vn2ChatButtons, new LinearLayout.LayoutParams(-1, -1));
+			vn2ChatBar.addView(chatScroll, new LinearLayout.LayoutParams(-1, -1));
 			stage.addView(vn2ChatBar, new FrameLayout.LayoutParams(-1, vn2dp(48)));
-			stage.addView(vn2Panels, new FrameLayout.LayoutParams(-1, -1));
+			FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(-1, -1);
+			panelLp.topMargin = vn2dp(48);
+			stage.addView(vn2Panels, panelLp);
+			vn2ChatBar.bringToFront();
 			((View) btnEmergencyStop.getParent()).bringToFront();
 			vn2PreviewPanel = buildVn2PreviewPanel();
 			vn2FilesPanel = new StudioFilePanel(this, this::vn2Install, () -> vn2ImportLauncher.launch(new String[]{"*/*"}));
@@ -472,14 +483,19 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 		for (int i = 0; i < 2; i++) main.getChildAt(i).setVisibility(View.GONE);
 		LinearLayout head = new LinearLayout(this);
 		head.setGravity(Gravity.CENTER_VERTICAL);
+		head.setBackgroundColor(Color.parseColor("#1C1C1C"));
 		head.setPadding(vn2dp(12), 0, vn2dp(4), 0);
 		head.addView(vn2Text("Forge VN", 17, Color.WHITE), new LinearLayout.LayoutParams(0, -2, 1f));
 		vn2AiButton = new Button(this);
 		vn2AiButton.setAllCaps(false);
+		vn2AiButton.setTextColor(Color.WHITE);
 		vn2AiButton.setOnClickListener(v -> btnChatAutoPilot.performClick());
 		head.addView(vn2AiButton);
 		Button more = new Button(this);
 		more.setText("⋯");
+		more.setTextColor(Color.WHITE);
+		more.setBackgroundColor(0xFF455A64);
+		more.setMinWidth(0);
 		more.setOnClickListener(this::vn2ShowMenu);
 		head.addView(more, new LinearLayout.LayoutParams(vn2dp(52), -2));
 		main.addView(head, 0, new LinearLayout.LayoutParams(-1, vn2dp(50)));
@@ -488,7 +504,9 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 
 	private void vn2SyncHeader() {
 		if (vn2AiButton != null) {
-			vn2AiButton.setText(StudioPreferences.isAutoPilotEnabled(this) ? "AI đang bật" : "AI đang tắt");
+			boolean on = StudioPreferences.isAutoPilotEnabled(this);
+			vn2AiButton.setText(on ? "AI đang bật" : "AI đang tắt");
+			vn2AiButton.setBackgroundColor(on ? 0xFF2E7D32 : 0xFF455A64);
 		}
 	}
 
@@ -514,12 +532,15 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 
 	private void vn2RenderChatBar() {
 		if (vn2ChatBar == null) return;
-		vn2ChatBar.removeAllViews();
+		vn2ChatButtons.removeAllViews();
 		int n = 0;
 		for (TabSession s : tabs.values()) {
 			Button b = new Button(this);
 			b.setAllCaps(false);
 			b.setText("Chat " + (++n));
+			b.setTextSize(11);
+			b.setMinWidth(vn2dp(72));
+			b.setPadding(vn2dp(6), vn2dp(2), vn2dp(6), vn2dp(2));
 			boolean on = s.agentId.equals(userFocusedTabId);
 			b.setTextColor(Color.parseColor(on ? "#4DA3FF" : "#B0BEC5"));
 			b.setOnClickListener(v -> focusUserTab(s.agentId));
@@ -529,14 +550,18 @@ public class StudioBrowserActivity extends BaseActivity implements StudioCoordin
 						.setNegativeButton("Giữ lại", null).show();
 				return true;
 			});
-			vn2ChatBar.addView(b);
+			vn2ChatButtons.addView(b);
 		}
 		if (n < 2) {
 			Button add = new Button(this);
 			add.setAllCaps(false);
 			add.setText("+ Thêm AI");
+			add.setTextSize(11);
+			add.setTextColor(Color.parseColor("#B0BEC5"));
+			add.setBackgroundColor(0xFF263238);
+			add.setPadding(vn2dp(6), vn2dp(2), vn2dp(6), vn2dp(2));
 			add.setOnClickListener(v -> findViewById(R.id.btn_add_ai_tab).performClick());
-			vn2ChatBar.addView(add);
+			vn2ChatButtons.addView(add);
 		}
 	}
 
