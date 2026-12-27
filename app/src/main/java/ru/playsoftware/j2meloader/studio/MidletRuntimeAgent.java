@@ -43,6 +43,13 @@ import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Form;
 import javax.microedition.lcdui.List;
 import javax.microedition.lcdui.TextBox;
+import javax.microedition.lcdui.ChoiceGroup;
+import javax.microedition.lcdui.Command;
+import javax.microedition.lcdui.DateField;
+import javax.microedition.lcdui.Graphics;
+import javax.microedition.lcdui.Item;
+import javax.microedition.lcdui.StringItem;
+import javax.microedition.lcdui.TextField;
 import javax.microedition.lcdui.event.CanvasEvent;
 import javax.microedition.midlet.MIDlet;
 import javax.microedition.shell.AppClassLoader;
@@ -294,6 +301,8 @@ public final class MidletRuntimeAgent {
 					return new ResponseData(200, handleStatus().toString());
 				case "/state":
 					return new ResponseData(200, handleState().toString());
+				case "/describe":
+					return new ResponseData(200, handleDescribe().toString());
 				case "/logs":
 					return new ResponseData(200, handleLogs(body).toString());
 				case "/screenshot":
@@ -449,6 +458,154 @@ public final class MidletRuntimeAgent {
 		res.put("ramScanHits", scanTargets.size());
 		res.put("ramFrozenCount", frozenTargets.size());
 		res.put("health", StudioRuntimeLog.readHealth(activity));
+		return res;
+	}
+
+	private JSONObject handleDescribe() throws JSONException {
+		JSONObject res = handleState();
+		Displayable current = activity.getCurrent();
+		StringBuilder text = new StringBuilder();
+		JSONArray elements = new JSONArray();
+		JSONArray commands = new JSONArray();
+		JSONArray suggestions = new JSONArray();
+		String title = current != null && current.getTitle() != null ? current.getTitle() : "";
+		if (current != null) {
+			try {
+				Command[] cmds = current.getCommands();
+				if (cmds != null) {
+					for (Command c : cmds) {
+						JSONObject co = new JSONObject();
+						co.put("label", c.getLabel() == null ? "" : c.getLabel());
+						co.put("type", c.getCommandType());
+						commands.put(co);
+					}
+				}
+			} catch (Throwable ignored) {
+			}
+		}
+		if (current instanceof List) {
+			List lst = (List) current;
+			int sel = -1;
+			try { sel = lst.getSelectedIndex(); } catch (Throwable ignored) { }
+			text.append("Danh sach").append(title.isEmpty() ? "" : (" [" + title + "]")).append(":\n");
+			for (int i = 0; i < lst.size(); i++) {
+				String lab = lst.getString(i) == null ? "" : lst.getString(i);
+				boolean isSel = i == sel;
+				text.append(isSel ? ">> " : "   ").append(i).append(". ").append(lab).append("\n");
+				JSONObject el = new JSONObject();
+				el.put("kind", "listItem");
+				el.put("index", i);
+				el.put("label", lab);
+				el.put("selected", isSel);
+				elements.put(el);
+			}
+			text.append("Dang chon o muc: ").append(sel).append("\n");
+			suggestions.put("key DOWN/UP de di chuyen trong danh sach");
+			suggestions.put("key RIGHT hoac FIRE de chon muc dang chon");
+			suggestions.put("touch rx,ry 0..1 theo he canvas logic de cham truc tiep");
+		} else if (current instanceof Form) {
+			Form form = (Form) current;
+			text.append("Form").append(title.isEmpty() ? "" : (" [" + title + "]")).append(":\n");
+			for (int i = 0; i < form.size(); i++) {
+				Item item = form.get(i);
+				String kind = item.getClass().getSimpleName();
+				String label = item.getLabel() == null ? "" : item.getLabel();
+				String value = "";
+				try {
+					if (item instanceof StringItem) {
+						StringItem si = (StringItem) item;
+						value = si.getText() == null ? "" : si.getText();
+					} else if (item instanceof TextField) {
+						value = ((TextField) item).getString();
+					} else if (item instanceof ChoiceGroup) {
+						ChoiceGroup cg = (ChoiceGroup) item;
+						StringBuilder cb = new StringBuilder();
+						for (int j = 0; j < cg.size(); j++) {
+							if (cg.isSelected(j)) {
+								if (cb.length() > 0) cb.append(", ");
+								cb.append(cg.getString(j));
+							}
+						}
+						value = cb.toString();
+					} else if (item instanceof DateField) {
+						Date d = ((DateField) item).getDate();
+						value = d == null ? "" : String.valueOf(d.getTime());
+					}
+				} catch (Throwable ignored) {
+					value = "";
+				}
+				if (value == null) value = "";
+				text.append("- ").append(kind).append(" ").append(label);
+				if (!value.isEmpty()) text.append(" = ").append(value);
+				text.append("\n");
+				JSONObject el = new JSONObject();
+				el.put("kind", kind);
+				el.put("index", i);
+				el.put("label", label);
+				el.put("value", value);
+				elements.put(el);
+			}
+			suggestions.put("type_text de go vao truong dang focus");
+			suggestions.put("key DOWN/UP de doi truong");
+			suggestions.put("key RIGHT/FIRE de xac nhan theo lenh tren man hinh");
+		} else if (current instanceof TextBox) {
+			TextBox tb = (TextBox) current;
+			String content = tb.getString() == null ? "" : tb.getString();
+			if (content.length() > 2000) content = content.substring(0, 2000);
+			text.append("TextBox").append(title.isEmpty() ? "" : (" [" + title + "]")).append(":\n").append(content);
+			JSONObject el = new JSONObject();
+			el.put("kind", "TextBox");
+			el.put("label", title);
+			el.put("value", content);
+			elements.put(el);
+			suggestions.put("key LEFT/RIGHT de cuon, FIRE de xac nhan");
+		} else if (current instanceof Alert) {
+			Alert al = (Alert) current;
+			String content = al.getString() == null ? "" : al.getString();
+			text.append("Alert").append(title.isEmpty() ? "" : (" [" + title + "]")).append(":\n").append(content);
+			suggestions.put("key FIRE de dong, hoac doi het timeout");
+		} else if (current instanceof Canvas) {
+			Canvas cv = (Canvas) current;
+			text.append("Man hinh game Canvas ").append(cv.getWidth()).append("x").append(cv.getHeight()).append(".\n");
+			text.append("Chu dang hien tren man hinh:\n");
+			java.util.LinkedHashMap<String, Graphics.TextDraw> dedup = new java.util.LinkedHashMap<>();
+			for (Graphics.TextDraw d : Graphics.getRecentTextDraws(3500)) {
+				if (!dedup.containsKey(d.text)) dedup.put(d.text, d);
+			}
+			int shown = 0;
+			for (Graphics.TextDraw d : dedup.values()) {
+				if (shown >= 40) break;
+				text.append("- \"").append(d.text).append("\" @").append(d.x).append(",").append(d.y).append("\n");
+				JSONObject el = new JSONObject();
+				el.put("kind", "canvasText");
+				el.put("label", d.text);
+				el.put("x", d.x);
+				el.put("y", d.y);
+				elements.put(el);
+				shown++;
+			}
+			if (shown == 0) text.append("- (khong thu duoc chu nao; game co the ve bang hinh)\n");
+			suggestions.put("key UP/DOWN/LEFT/RIGHT/FIRE de dieu khien");
+			suggestions.put("touch rx,ry 0..1 theo he canvas logic de cham vao nut");
+			suggestions.put("screenshot de xem anh man hinh");
+		} else if (current != null) {
+			text.append("Man hinh khac: ").append(current.getClass().getSimpleName());
+			if (!title.isEmpty()) text.append(" [").append(title).append("]");
+		} else {
+			text.append("Khong co man hinh nao dang hien.");
+		}
+		if (commands.length() > 0) {
+			text.append("Lenh tren man hinh (softkey): ");
+			for (int i = 0; i < commands.length(); i++) {
+				if (i > 0) text.append(", ");
+				text.append(commands.optJSONObject(i).optString("label"));
+			}
+			text.append("\n");
+		}
+		res.put("description", text.toString());
+		res.put("elements", elements);
+		res.put("commands", commands);
+		res.put("suggestedActions", suggestions);
 		return res;
 	}
 

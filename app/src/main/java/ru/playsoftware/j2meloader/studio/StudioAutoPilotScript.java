@@ -90,6 +90,7 @@ public final class StudioAutoPilotScript {
 				+ "boardSet:function(key,value,ttlSec){return callAsync('/team/board/set',typeof key==='object'?key:{key:key,value:value,ttlSec:ttlSec||0});},"
 				+ "directive:function(){return callAsync('/directive/get',{});},"
 				+ "state:function(){return callAsync('/midlet/state',{});},"
+				+ "describe:function(){return callAsync('/midlet/describe',{});},"
 				+ "snapshot:function(opts){return callAsync('/snapshot',opts||{});},"
 				+ "screenshotInfo:function(){return callAsync('/midlet/screenshot',{});},"
 				+ "screenshot:function(){"

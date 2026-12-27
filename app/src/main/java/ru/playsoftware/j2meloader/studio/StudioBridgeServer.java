@@ -521,6 +521,8 @@ public final class StudioBridgeServer {
 					// Step 3: Advanced Midlet Control, Wait & Multi-step Scripts
 					case "/midlet/state":
 						return forwardToMidlet("GET", "/state", null);
+					case "/midlet/describe":
+						return forwardToMidlet("GET", "/describe", null);
 					case "/snapshot":
 						return handleSnapshot(body).toString();
 					case "/midlet/type_text":
@@ -997,6 +999,9 @@ public final class StudioBridgeServer {
 			case "state":
 			case "midlet_state":
 				return executeCommand("/midlet/state", payload, true, agentId);
+			case "describe":
+			case "midlet_describe":
+				return executeCommand("/midlet/describe", payload, true, agentId);
 			case "snapshot":
 				return executeCommand("/snapshot", payload, true, agentId);
 			case "sys_info":

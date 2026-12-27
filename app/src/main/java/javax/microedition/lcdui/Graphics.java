@@ -33,6 +33,11 @@ import android.graphics.Region;
 import android.os.Build;
 import android.util.Log;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
 import com.jblend.graphics.j3d.Effect3D;
 import com.jblend.graphics.j3d.Figure;
 import com.jblend.graphics.j3d.FigureLayout;
@@ -52,6 +57,42 @@ public class Graphics implements
 
 	public static final int SOLID = 0;
 	public static final int DOTTED = 1;
+
+	// Studio screen-text log: recent strings drawn via Graphics (for /midlet/describe)
+	public static final class TextDraw {
+		public final String text;
+		public final int x;
+		public final int y;
+		public final long timeMs;
+		TextDraw(String text, int x, int y) {
+			this.text = text;
+			this.x = x;
+			this.y = y;
+			this.timeMs = System.currentTimeMillis();
+		}
+	}
+	private static final Deque<TextDraw> RECENT_TEXT = new ArrayDeque<>();
+	private static final int MAX_RECENT_TEXT = 400;
+	public static void recordDrawnText(String text, int x, int y) {
+		if (text == null) return;
+		String trimmed = text.trim();
+		if (trimmed.isEmpty() || trimmed.length() > 200) return;
+		synchronized (RECENT_TEXT) {
+			RECENT_TEXT.addLast(new TextDraw(trimmed, x, y));
+			while (RECENT_TEXT.size() > MAX_RECENT_TEXT) RECENT_TEXT.removeFirst();
+		}
+	}
+	public static List<TextDraw> getRecentTextDraws(long maxAgeMs) {
+		long now = System.currentTimeMillis();
+		List<TextDraw> out = new ArrayList<>();
+		synchronized (RECENT_TEXT) {
+			for (TextDraw d : RECENT_TEXT) {
+				if (now - d.timeMs <= maxAgeMs) out.add(d);
+			}
+		}
+		return out;
+	}
+
 
 	private final Canvas canvas;
 	private final Image image;
@@ -311,6 +352,7 @@ public class Graphics implements
 	}
 
 	public void drawChars(char[] data, int offset, int length, int x, int y, int anchor) {
+		if (length >= 2) recordDrawnText(new String(data, offset, length), x, y);
 		Paint paint = font.paint;
 		if ((anchor & Graphics.RIGHT) != 0) {
 			paint.setTextAlign(Paint.Align.RIGHT);
@@ -336,6 +378,7 @@ public class Graphics implements
 	}
 
 	public void drawString(String text, int x, int y, int anchor) {
+		recordDrawnText(text, x, y);
 		Paint paint = font.paint;
 		if ((anchor & Graphics.RIGHT) != 0) {
 			paint.setTextAlign(Paint.Align.RIGHT);
@@ -383,6 +426,7 @@ public class Graphics implements
 	}
 
 	public void drawSubstring(String str, int offset, int len, int x, int y, int anchor) {
+		if (str != null && offset >= 0 && len > 0 && offset + len <= str.length()) recordDrawnText(str.substring(offset, offset + len), x, y);
 		Paint paint = font.paint;
 		if ((anchor & Graphics.RIGHT) != 0) {
 			paint.setTextAlign(Paint.Align.RIGHT);
