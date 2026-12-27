@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.j2meloader.studio.vn"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 116
-        versionName = "1.9.2-vn2.10"
+        versionCode = 117
+        versionName = "1.9.2-vn2.11"
         resValue("string", "app_name", "J2ME Forge VN")
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
