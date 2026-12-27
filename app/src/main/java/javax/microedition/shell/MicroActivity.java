@@ -528,16 +528,9 @@ public class MicroActivity extends AppCompatActivity {
 			bar.setBackgroundColor(Color.parseColor("#1C1C1C"));
 			int h = (int) (56 * getResources().getDisplayMetrics().density);
 			binding.virtualDisplay.addView(bar, new LinearLayout.LayoutParams(-1, h));
-			bar.post(() -> {
-				try {
-					WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(bar);
-					int nav = insets != null ? insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : 0;
-					int total = h + nav;
-					bar.setLayoutParams(new LinearLayout.LayoutParams(-1, total));
-					bar.setPadding(0, 0, 0, nav);
-				} catch (Throwable ignored) {
-				}
-			});
+			int pad = (int) (32 * getResources().getDisplayMetrics().density);
+			bar.setLayoutParams(new LinearLayout.LayoutParams(-1, h + pad));
+			bar.setPadding(0, 0, 0, pad);
 			String[] icons = {"\uD83D\uDCAC", "\uD83D\uDC41", "\uD83D\uDCC1", "\u25CE"};
 			String[] labels = {"Chat", "Xem trước", "Thư mục", "Ghi chú"};
 			for (int i = 0; i < 4; i++) {
