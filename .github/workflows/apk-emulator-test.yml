@@ -14,7 +14,7 @@ on:
       release_tag:
         description: 'Release tag chua APK can test'
         required: false
-        default: 'apk-modern-run-52044772703-1'
+        default: 'apk-modern-run-52051856686-1'
       package_name:
         description: 'Package cua APK (mac dinh ban VN debug)'
         required: false
@@ -62,10 +62,13 @@ jobs:
           emulator-boot-timeout: 300
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -camera-back none
           script: |
+            set +e
             set -x
+            mkdir -p apk shots
+            echo "SCRIPT START" >> shots/diag.txt
             TAG="${{ inputs.release_tag }}"
             PKG="${{ inputs.package_name }}"
-            if [ -z "$TAG" ]; then TAG="apk-modern-run-52044772703-1"; fi
+            if [ -z "$TAG" ]; then TAG="apk-modern-run-52051856686-1"; fi
             if [ -z "$PKG" ]; then PKG="io.github.j2meloader.studio.vn.debug"; fi
             mkdir -p apk shots
             date -u > shots/diag.txt
@@ -80,7 +83,8 @@ jobs:
                 if gh release download "$cand" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk 2>>shots/diag.txt; then echo "dung release $cand" >> shots/diag.txt; break; fi
               done
             fi
-            ls -lh apk
+            echo "DOWNLOAD PHASE DONE" >> shots/diag.txt
+            ls -lh apk >> shots/diag.txt 2>&1; ls -lh apk
             APK=$(ls apk/*.apk | head -1)
             echo "Installing $APK as $PKG"
             adb install -r "$APK" 2>&1 | tee shots/install.log
